@@ -3,6 +3,17 @@
 NestJS 11 (Fastify) + Python 3.11 (FastAPI) + PostgreSQL 16 + Qdrant + Neo4j + Redis + RabbitMQ.
 Monorepo: 2 NestJS services + 7 Python services. Feature-flag-driven. OTel-instrumented end-to-end.
 
+## ⚡ Session Start — Read These First
+
+| Document | Purpose |
+|----------|---------|
+| `docs/STATUS.md` | **Single source of truth** — current phase, P0 blockers, test counts, manual checkpoints |
+| `docs/TDD-MASTER-PLAN.md` | Week-by-week TDD plan — find the next `[ ]` item in the current phase |
+| `CLAUDE.local.md` | Session startup/end protocol + TDD mandate |
+
+**Active approach:** TDD-first. Every feature starts with a failing test. See `CLAUDE.local.md` for the full protocol.  
+**Current phase:** Phase 0 — writing integration tests to establish red/green baseline.
+
 ## Folder Map
 
 | Folder | Purpose |

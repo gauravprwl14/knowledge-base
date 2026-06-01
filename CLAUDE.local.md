@@ -5,6 +5,48 @@
 
 ---
 
+## Session Startup Protocol — MANDATORY
+
+Run this at the start of EVERY session before touching any code:
+
+1. **Read `docs/STATUS.md`** — get the current phase, current focus, and any pending manual checkpoints.
+2. **Find the next unchecked `[ ]` item** in the current phase of `docs/TDD-MASTER-PLAN.md`.
+3. **Confirm the P0 blockers status** — never work on P1/P2 while a P0 is open.
+4. **State your plan** to the user in one sentence: "Current phase is X. Next task is Y. I will write test Z first."
+
+## Session End Protocol — MANDATORY
+
+Before declaring any session done:
+
+1. Update all completed `[ ]` → `[x]` in `docs/STATUS.md`.
+2. Update the TDD Coverage Tracker in `docs/STATUS.md` with actual test counts.
+3. Note any new findings or blockers discovered.
+4. Note any manual test checkpoints (MT-*) that Gaurav needs to run.
+5. Commit with message format: `feat(phase-N): <task> — <N> tests written, <N> passing`
+
+---
+
+## TDD Mandate — BLOCKING
+
+This project uses **Test-Driven Development exclusively**. These rules are non-negotiable:
+
+1. **[BLOCKING] Write the test first.** No implementation file is touched until a failing test exists that proves the feature is broken without the fix.
+2. **[BLOCKING] Red → Green → Refactor.** Show the test failing, then implement, then show it green. Never write tests after the fact.
+3. **[BLOCKING] Every bug fix needs a regression test** that would have caught it. Name the test after the bug.
+4. **[BLOCKING] Integration tests are required** for every cross-service interaction. Unit tests alone are not sufficient proof.
+5. For UI changes: write a component test + confirm the manual checkpoint with Gaurav before declaring done.
+
+Test file naming convention:
+- NestJS unit: `*.spec.ts` next to the source file
+- NestJS integration/E2E: `kms-api/test/integration/**/*.e2e.spec.ts`
+- Python unit: `services/<service>/tests/test_<module>.py`
+- Python integration: `services/<service>/tests/test_<feature>_e2e.py`
+- Frontend: `frontend/**/__tests__/*.test.ts(x)`
+
+---
+
+---
+
 ## Mandatory Workflow
 
 Rules that apply to EVERY task before writing a single line of code.
