@@ -4,10 +4,10 @@
 > Read this FIRST at the start of every new session before touching any code.
 
 **Last updated:** 2026-06-01  
-**Updated by:** Review session — full codebase audit  
+**Updated by:** Phase 0 start — TDD baseline tests written  
 **Overall health:** 🟡 AMBER — core pipeline works, 3 hard stubs + 6 wiring gaps block production quality  
-**Active branch:** `feat/review-app`  
-**Current phase:** Phase 0 — TDD Baseline (write tests to confirm what actually works)
+**Active branch:** `feat/phase-0-tdd-baseline`  
+**Current phase:** Phase 0 — TDD Baseline (in progress)
 
 ---
 
@@ -32,12 +32,14 @@ At the **end** of every session:
 **Goal:** Write integration + E2E tests for everything claimed to be working. Red = actually broken. Green = confirmed working. No guessing.
 
 **This week's target:**
-- [ ] kms-api health + auth integration test suite
-- [ ] File upload → embed pipeline integration test
-- [ ] Search (BM25 + semantic + hybrid) integration test
-- [ ] Google Drive sync integration test (see dedicated section below)
-- [ ] Dedup pipeline test (will go red — expected, documents the stub)
-- [ ] Graph worker NER test (will go red — expected, documents the fake stub)
+- [x] kms-api health + auth integration test suite — `test/integration/health/health.e2e.spec.ts`, `test/integration/files/files.e2e.spec.ts`, `test/integration/search/search.e2e.spec.ts` written
+- [ ] Run kms-api integration tests with stack up (needs Docker running)
+- [x] Dedup pipeline test — `test_p0_dedup_webhook.py` — **3 RED ✅, 4 green** (documents P0-1)
+- [x] Graph worker NER test — `test_p0_ner_stub.py` — **5 RED ✅, 3 green** (documents P0-2)
+- [x] embed-worker extractor registry test — `test_p1_extractor_registry.py` — **15 RED ✅, 4 green** (documents P1-2)
+- [x] embed-worker handler wiring test — `test_p1_handler_wiring.py` — **RED ✅** (documents P1-3/P1-4)
+- [x] search-api module wiring test — `search-module-wiring.spec.ts` — written (documents P1-1)
+- [ ] Google Drive sync integration test (needs Drive credentials)
 
 ---
 
@@ -154,12 +156,12 @@ Code exists and is tested in unit tests but is **never called at runtime**.
 
 | Service | Unit Tests | Integration Tests | E2E Tests | Notes |
 |---------|-----------|------------------|-----------|-------|
-| **kms-api** | 716/716 ✅ | 0/? 🔴 | 0/? 🔴 | No integration tests yet |
+| **kms-api** | 716/716 ✅ | 3 e2e files written (needs stack) | 0 🔴 | health, files, search e2e written |
 | **search-api** | ~40/40 ✅ | 0/? 🔴 | 0/? 🔴 | New services have unit tests but not wired |
 | **scan-worker** | 105/105 ✅ | 0/? 🔴 | 0/? 🔴 | Drive integration not confirmed |
-| **embed-worker** | ~60/60 ✅ | 0/? 🔴 | 0/? 🔴 | New extractors have unit tests, not registered |
-| **dedup-worker** | 5/5 ✅ | 0/? 🔴 | 0/? 🔴 | P0 stub — test will expose it |
-| **graph-worker** | ~20/20 ✅ | 0/? 🔴 | 0/? 🔴 | P0 stub — test will expose it |
+| **embed-worker** | ~60/60 ✅ + 26 new (18 red/8 green) | 0/? 🔴 | 0/? 🔴 | P1-2/P1-3/P1-4 documented RED |
+| **dedup-worker** | 5/5 ✅ + 7 new (3 red✅/4 green) | 0/? 🔴 | 0/? 🔴 | P0-1 stub documented, RED |
+| **graph-worker** | ~20/20 ✅ + 8 new (5 red✅/3 green) | 0/? 🔴 | 0/? 🔴 | P0-2 stub documented, RED |
 | **voice-app** | ~25/25 ✅ | 0/? 🔴 | 0/? 🔴 | — |
 | **rag-service** | ~35/35 ✅ | 0/? 🔴 | 0/? 🔴 | RAG disabled — tests will reflect this |
 | **wiki-compiler** | ~50/50 ✅ | 0/? 🔴 | 0/? 🔴 | — |

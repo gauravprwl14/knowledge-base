@@ -1,0 +1,29 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "..",
+  "testRegex": "test/integration/.*\\.e2e\\.spec\\.ts$",
+  "transform": {
+    "^.+\\.(t|j)s$": "ts-jest"
+  },
+  "collectCoverageFrom": ["src/**/*.(t|j)s"],
+  "coverageDirectory": "./coverage-e2e",
+  "testEnvironment": "node",
+  "testTimeout": 60000,
+  "setupFilesAfterFramework": ["<rootDir>/test/setup.ts"],
+  "moduleNameMapper": {
+    "^@/(.*)$": "<rootDir>/src/$1",
+    "^@config/(.*)$": "<rootDir>/src/config/$1",
+    "^@common/(.*)$": "<rootDir>/src/common/$1",
+    "^@database/(.*)$": "<rootDir>/src/database/$1",
+    "^@errors/(.*)$": "<rootDir>/src/errors/$1",
+    "^@modules/(.*)$": "<rootDir>/src/modules/$1",
+    "^@telemetry/(.*)$": "<rootDir>/src/telemetry/$1",
+    "^@logger/(.*)$": "<rootDir>/src/logger/$1",
+    "^@test/(.*)$": "<rootDir>/test/$1"
+  },
+  "globals": {
+    "ts-jest": {
+      "tsconfig": "<rootDir>/tsconfig.json"
+    }
+  }
+}
