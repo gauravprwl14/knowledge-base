@@ -71,19 +71,41 @@ describe('AuthService', () => {
         },
         {
           provide: PrismaService,
-          useValue: { refreshToken: { create: jest.fn().mockResolvedValue({}), updateMany: jest.fn().mockResolvedValue({ count: 1 }) } },
+          useValue: {
+            refreshToken: {
+              create: jest.fn().mockResolvedValue({}),
+              updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+            },
+          },
         },
         {
           provide: ApiKeyRepository,
-          useValue: { hasReachedKeyLimit: jest.fn(), create: jest.fn(), findByUserId: jest.fn(), findUnique: jest.fn(), revoke: jest.fn() },
+          useValue: {
+            hasReachedKeyLimit: jest.fn(),
+            create: jest.fn(),
+            findByUserId: jest.fn(),
+            findUnique: jest.fn(),
+            revoke: jest.fn(),
+          },
         },
         {
           provide: CacheService,
-          useValue: { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) },
+          useValue: {
+            get: jest.fn().mockResolvedValue(null),
+            set: jest.fn().mockResolvedValue(undefined),
+            del: jest.fn().mockResolvedValue(undefined),
+          },
         },
         {
           provide: getLoggerToken(AuthService.name),
-          useValue: { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn(), trace: jest.fn(), fatal: jest.fn() },
+          useValue: {
+            info: jest.fn(),
+            error: jest.fn(),
+            warn: jest.fn(),
+            debug: jest.fn(),
+            trace: jest.fn(),
+            fatal: jest.fn(),
+          },
         },
       ],
     }).compile();

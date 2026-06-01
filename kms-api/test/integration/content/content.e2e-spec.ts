@@ -113,7 +113,10 @@ describe('Content Creator E2E', () => {
         .compile();
     } catch (err) {
       // If the module fails to compile (e.g. DB unreachable), skip all tests
-      console.warn('[E2E] AppModule failed to compile — check DB connection. Tests will be skipped.', err);
+      console.warn(
+        '[E2E] AppModule failed to compile — check DB connection. Tests will be skipped.',
+        err,
+      );
       return;
     }
 
@@ -165,9 +168,7 @@ describe('Content Creator E2E', () => {
     it.skip('GET /content/jobs → 401 without JWT token', async () => {
       // Skip if app did not initialise (DB unavailable in CI)
       if (!app) return;
-      await request(app.getHttpServer())
-        .get('/api/v1/content/jobs')
-        .expect(401);
+      await request(app.getHttpServer()).get('/api/v1/content/jobs').expect(401);
     });
 
     it.skip('POST /content/jobs → 401 without JWT token', async () => {

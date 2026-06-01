@@ -45,7 +45,7 @@ describe('AuthController (e2e)', () => {
           lastName: 'User',
         })
         .expect(201)
-        .expect((res) => {
+        .expect(res => {
           expect(res.body).toHaveProperty('success', true);
           expect(res.body.data).toHaveProperty('email', 'test@example.com');
           expect(res.body.data).not.toHaveProperty('passwordHash');
@@ -78,13 +78,11 @@ describe('AuthController (e2e)', () => {
   describe('/auth/login (POST)', () => {
     beforeEach(async () => {
       // Register a user first
-      await request(app.getHttpServer())
-        .post('/api/v1/auth/register')
-        .send({
-          email: 'login@example.com',
-          password: 'Password123!',
-          confirmPassword: 'Password123!',
-        });
+      await request(app.getHttpServer()).post('/api/v1/auth/register').send({
+        email: 'login@example.com',
+        password: 'Password123!',
+        confirmPassword: 'Password123!',
+      });
 
       // Manually activate the user (in real app, would be via email verification)
       const prisma = dbHelper.getClient();
@@ -102,7 +100,7 @@ describe('AuthController (e2e)', () => {
           password: 'Password123!',
         })
         .expect(200)
-        .expect((res) => {
+        .expect(res => {
           expect(res.body).toHaveProperty('success', true);
           expect(res.body.data).toHaveProperty('tokens');
           expect(res.body.data.tokens).toHaveProperty('accessToken');
@@ -127,7 +125,7 @@ describe('AuthController (e2e)', () => {
       return request(app.getHttpServer())
         .get('/api/v1/health/live')
         .expect(200)
-        .expect((res) => {
+        .expect(res => {
           expect(res.body).toHaveProperty('status', 'ok');
         });
     });
