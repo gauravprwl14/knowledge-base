@@ -37,10 +37,6 @@ export const configSchema = z.object({
     .transform((v) => v === "true" || v === "1")
     .default("true"),
 
-  // Base URL of the embed-worker HTTP service — used by semantic real mode.
-  // In Docker the service name is embed-worker (port 8011); override via env.
-  EMBED_WORKER_URL: z.string().url().default("http://localhost:8011"),
-
   // Pino log level
   LOG_LEVEL: z
     .enum(["trace", "debug", "info", "warn", "error"])
