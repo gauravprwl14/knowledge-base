@@ -61,8 +61,8 @@ async function bootstrap() {
     // is never invoked and Prisma receives string values where Int is expected (→ VAL0000).
     app.useGlobalPipes(
       new ValidationPipe({
-        transform: true,          // run class-transformer (converts string '20' → number 20)
-        whitelist: true,          // strip properties not in the DTO
+        transform: true, // run class-transformer (converts string '20' → number 20)
+        whitelist: true, // strip properties not in the DTO
         forbidNonWhitelisted: false, // don't throw on extra props (some legacy callers)
         transformOptions: {
           enableImplicitConversion: true, // coerce primitive types automatically
@@ -84,8 +84,8 @@ async function bootstrap() {
         'Authorization',
         'X-API-Key',
         'X-Request-ID',
-        'Accept',            // required for text/event-stream SSE requests
-        'Cache-Control',     // browser sends this on SSE reconnect
+        'Accept', // required for text/event-stream SSE requests
+        'Cache-Control', // browser sends this on SSE reconnect
         'X-Accel-Buffering', // nginx/proxy SSE buffering control
       ],
       exposedHeaders: [
@@ -95,31 +95,41 @@ async function bootstrap() {
     });
 
     // Add SSE response hook — prevents nginx/proxies from buffering the stream
-    app.getHttpAdapter().getInstance().addHook('onSend', async (request, reply, payload) => {
-      // Detect SSE routes by Content-Type header that NestJS @Sse sets
-      if (reply.getHeader('Content-Type')?.toString().includes('text/event-stream')) {
-        // Disable nginx/proxy buffering for SSE streams
-        reply.header('X-Accel-Buffering', 'no');
-        // Ensure no caching of SSE streams
-        reply.header('Cache-Control', 'no-cache, no-transform');
-        // Keep the connection alive
-        reply.header('Connection', 'keep-alive');
-      }
-      return payload;
-    });
+    app
+      .getHttpAdapter()
+      .getInstance()
+      .addHook('onSend', async (request, reply, payload) => {
+        // Detect SSE routes by Content-Type header that NestJS @Sse sets
+        if (reply.getHeader('Content-Type')?.toString().includes('text/event-stream')) {
+          // Disable nginx/proxy buffering for SSE streams
+          reply.header('X-Accel-Buffering', 'no');
+          // Ensure no caching of SSE streams
+          reply.header('Cache-Control', 'no-cache, no-transform');
+          // Keep the connection alive
+          reply.header('Connection', 'keep-alive');
+        }
+        return payload;
+      });
 
     // Fastify onSend hook: disable response buffering for SSE endpoints so
     // events are flushed immediately to the client without waiting for the
     // full response body.
-    app.getHttpAdapter().getInstance().addHook(
-      'onSend',
-      async (request: { url: string }, reply: { raw: { setHeader: (k: string, v: string) => void } }, payload: unknown) => {
-        if (request.url.includes('/prompt')) {
-          reply.raw.setHeader('X-Accel-Buffering', 'no');
-        }
-        return payload;
-      },
-    );
+    app
+      .getHttpAdapter()
+      .getInstance()
+      .addHook(
+        'onSend',
+        async (
+          request: { url: string },
+          reply: { raw: { setHeader: (k: string, v: string) => void } },
+          payload: unknown,
+        ) => {
+          if (request.url.includes('/prompt')) {
+            reply.raw.setHeader('X-Accel-Buffering', 'no');
+          }
+          return payload;
+        },
+      );
 
     // Swagger documentation (development/staging only)
     if (!config.isProduction) {

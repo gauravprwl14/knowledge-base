@@ -5,17 +5,16 @@ import { z } from 'zod';
  * Validates core application settings
  */
 export const appConfigSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'staging', 'production'])
-    .default('development'),
+  NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
   APP_NAME: z.string().min(1).default('kms-api'),
   APP_PORT: z.coerce.number().int().min(1).max(65535).default(8000),
   APP_HOST: z.string().ip().or(z.literal('0.0.0.0')).default('0.0.0.0'),
   API_PREFIX: z.string().min(1).default('api'),
-  API_VERSION: z.string().regex(/^v\d+$/).default('v1'),
-  LOG_LEVEL: z
-    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace'])
-    .default('info'),
+  API_VERSION: z
+    .string()
+    .regex(/^v\d+$/)
+    .default('v1'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 });
 
 export type AppConfig = z.infer<typeof appConfigSchema>;
@@ -28,10 +27,9 @@ export const databaseConfigSchema = z.object({
   DATABASE_URL: z
     .string()
     .url()
-    .refine(
-      (url) => url.startsWith('postgresql://') || url.startsWith('postgres://'),
-      { message: 'DATABASE_URL must be a valid PostgreSQL connection string' },
-    ),
+    .refine(url => url.startsWith('postgresql://') || url.startsWith('postgres://'), {
+      message: 'DATABASE_URL must be a valid PostgreSQL connection string',
+    }),
 });
 
 export type DatabaseConfig = z.infer<typeof databaseConfigSchema>;
@@ -68,9 +66,15 @@ export type QueueConfig = z.infer<typeof queueConfigSchema>;
  */
 export const authConfigSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
-  JWT_ACCESS_EXPIRATION: z.string().regex(/^\d+[smhd]$/).default('15m'),
+  JWT_ACCESS_EXPIRATION: z
+    .string()
+    .regex(/^\d+[smhd]$/)
+    .default('15m'),
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
-  JWT_REFRESH_EXPIRATION: z.string().regex(/^\d+[smhd]$/).default('7d'),
+  JWT_REFRESH_EXPIRATION: z
+    .string()
+    .regex(/^\d+[smhd]$/)
+    .default('7d'),
   API_KEY_ENCRYPTION_SECRET: z
     .string()
     .min(32, 'API_KEY_ENCRYPTION_SECRET must be at least 32 characters'),
@@ -89,7 +93,7 @@ export type AuthConfig = z.infer<typeof authConfigSchema>;
 export const otelConfigSchema = z.object({
   OTEL_ENABLED: z
     .string()
-    .transform((val) => val === 'true')
+    .transform(val => val === 'true')
     .pipe(z.boolean())
     .default('true'),
   OTEL_SERVICE_NAME: z.string().min(1).default('kms-api'),
@@ -116,7 +120,7 @@ export type ThrottleConfig = z.infer<typeof throttleConfigSchema>;
 export const corsConfigSchema = z.object({
   CORS_ORIGINS: z
     .string()
-    .transform((val) => val.split(',').map((s) => s.trim()))
+    .transform(val => val.split(',').map(s => s.trim()))
     .pipe(z.array(z.string()))
     .default('http://localhost:3000'),
 });

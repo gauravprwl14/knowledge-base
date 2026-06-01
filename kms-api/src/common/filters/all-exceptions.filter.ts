@@ -112,9 +112,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // Generic Error
     if (exception instanceof Error) {
       // Don't expose internal error messages in production
-      const message = this.isProduction
-        ? 'An internal server error occurred'
-        : exception.message;
+      const message = this.isProduction ? 'An internal server error occurred' : exception.message;
 
       return new AppError({
         code: ERROR_CODES.SRV.INTERNAL_ERROR.code,

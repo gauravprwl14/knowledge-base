@@ -58,7 +58,7 @@ export class ErrorFactory {
    * @param issues - Zod validation issues
    */
   static fromZodErrors(issues: Array<{ path: (string | number)[]; message: string }>): AppError {
-    const details: ValidationErrorDetail[] = issues.map((issue) => ({
+    const details: ValidationErrorDetail[] = issues.map(issue => ({
       field: issue.path.join('.'),
       message: issue.message,
     }));
@@ -83,11 +83,9 @@ export class ErrorFactory {
       value?: any;
     }>,
   ): AppError {
-    const details: ValidationErrorDetail[] = errors.map((error) => ({
+    const details: ValidationErrorDetail[] = errors.map(error => ({
       field: error.property,
-      message: error.constraints
-        ? Object.values(error.constraints).join(', ')
-        : 'Invalid value',
+      message: error.constraints ? Object.values(error.constraints).join(', ') : 'Invalid value',
       value: error.value,
     }));
 
@@ -181,9 +179,7 @@ export class ErrorFactory {
       code: ERROR_CODES.DAT.NOT_FOUND.code,
       message: message || definition?.message,
       statusCode: definition?.httpStatus || 404,
-      context: resource
-        ? { resource, resourceId: identifier }
-        : undefined,
+      context: resource ? { resource, resourceId: identifier } : undefined,
     });
   }
 
@@ -206,9 +202,7 @@ export class ErrorFactory {
       code: ERROR_CODES.DAT.CONFLICT.code,
       message: message || definition?.message,
       statusCode: definition?.httpStatus || 409,
-      context: resource
-        ? { resource, resourceId: identifier }
-        : undefined,
+      context: resource ? { resource, resourceId: identifier } : undefined,
     });
   }
 
@@ -218,9 +212,7 @@ export class ErrorFactory {
    * @param value - The duplicate value
    */
   static uniqueViolation(field: string, value?: string): AppError {
-    const message = value
-      ? `${field} '${value}' already exists`
-      : `${field} already exists`;
+    const message = value ? `${field} '${value}' already exists` : `${field} already exists`;
 
     const definition = getErrorDefinition(ERROR_CODES.DAT.UNIQUE_VIOLATION.code);
     return new AppError({
@@ -270,9 +262,7 @@ export class ErrorFactory {
    * @param serviceName - Name of the unavailable service
    */
   static serviceUnavailable(serviceName?: string): AppError {
-    const message = serviceName
-      ? `Service '${serviceName}' is temporarily unavailable`
-      : undefined;
+    const message = serviceName ? `Service '${serviceName}' is temporarily unavailable` : undefined;
 
     const definition = getErrorDefinition(ERROR_CODES.GEN.SERVICE_UNAVAILABLE.code);
     return new AppError({

@@ -105,15 +105,7 @@ export class AppError extends HttpException {
   public readonly timestamp: string;
 
   constructor(options: AppErrorOptions) {
-    const {
-      code,
-      message,
-      statusCode,
-      details,
-      cause,
-      context,
-      isOperational = true,
-    } = options;
+    const { code, message, statusCode, details, cause, context, isOperational = true } = options;
 
     // Get error definition for defaults
     const definition = getErrorDefinition(code);
@@ -237,9 +229,7 @@ export class AppError extends HttpException {
     if (error instanceof HttpException) {
       const response = error.getResponse();
       const message =
-        typeof response === 'string'
-          ? response
-          : (response as any).message || error.message;
+        typeof response === 'string' ? response : (response as any).message || error.message;
 
       return new AppError({
         code: defaultCode,

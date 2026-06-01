@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  NestInterceptor,
-  ExecutionContext,
-  CallHandler,
-} from '@nestjs/common';
+import { Injectable, NestInterceptor, ExecutionContext, CallHandler } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Request, Response } from 'express';
@@ -71,10 +66,7 @@ export interface PaginatedData<T = any> {
  */
 @Injectable()
 export class TransformInterceptor<T> implements NestInterceptor<T, SuccessResponse<T>> {
-  intercept(
-    context: ExecutionContext,
-    next: CallHandler<T>,
-  ): Observable<SuccessResponse<T>> {
+  intercept(context: ExecutionContext, next: CallHandler<T>): Observable<SuccessResponse<T>> {
     const ctx = context.switchToHttp();
     const request = ctx.getRequest<Request>();
     const traceContext = getTraceContext();
@@ -83,7 +75,7 @@ export class TransformInterceptor<T> implements NestInterceptor<T, SuccessRespon
     const requestId = (request.headers['x-request-id'] as string) || undefined;
 
     return next.handle().pipe(
-      map((data) => {
+      map(data => {
         // Check if data is already wrapped or should be skipped
         if (data && typeof data === 'object' && 'success' in data) {
           return data as unknown as SuccessResponse<T>;

@@ -1185,7 +1185,6 @@ export type ErrorCode =
   | (typeof GRP_ERROR_CODES)[keyof typeof GRP_ERROR_CODES]['code']
   | (typeof CNT_ERROR_CODES)[keyof typeof CNT_ERROR_CODES]['code'];
 
-
 /**
  * Helper type to extract error definition from error codes object
  */

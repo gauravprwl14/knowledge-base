@@ -139,8 +139,6 @@ export class AppModule implements NestModule {
    * Configures global middleware
    */
   configure(consumer: MiddlewareConsumer) {
-    consumer
-      .apply(RequestIdMiddleware, SecurityHeadersMiddleware)
-      .forRoutes('*');
+    consumer.apply(RequestIdMiddleware, SecurityHeadersMiddleware).forRoutes('*');
   }
 }

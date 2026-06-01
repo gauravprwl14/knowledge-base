@@ -60,7 +60,7 @@ export function setupProcessHandlers(config: ProcessHandlerConfig): void {
 
     const tracer = trace.getTracer(serviceName);
 
-    return tracer.startActiveSpan('process.shutdown', async (span) => {
+    return tracer.startActiveSpan('process.shutdown', async span => {
       try {
         span.setAttribute('signal', signal);
         span.setAttribute('service.name', serviceName);
@@ -115,7 +115,7 @@ export function setupProcessHandlers(config: ProcessHandlerConfig): void {
     const traceContext = getTraceContext();
     const tracer = trace.getTracer(serviceName);
 
-    tracer.startActiveSpan('process.uncaught_exception', (span) => {
+    tracer.startActiveSpan('process.uncaught_exception', span => {
       span.setAttribute('error.type', 'uncaught_exception');
       span.setAttribute('error.name', error.name);
       span.setAttribute('error.message', error.message);
@@ -148,7 +148,7 @@ export function setupProcessHandlers(config: ProcessHandlerConfig): void {
     const traceContext = getTraceContext();
     const tracer = trace.getTracer(serviceName);
 
-    tracer.startActiveSpan('process.unhandled_rejection', (span) => {
+    tracer.startActiveSpan('process.unhandled_rejection', span => {
       span.setAttribute('error.type', 'unhandled_rejection');
 
       const errorMessage = reason instanceof Error ? reason.message : String(reason);
@@ -165,13 +165,14 @@ export function setupProcessHandlers(config: ProcessHandlerConfig): void {
       });
 
       logger.error('Unhandled promise rejection', {
-        reason: reason instanceof Error
-          ? {
-              name: reason.name,
-              message: reason.message,
-              stack: reason.stack,
-            }
-          : reason,
+        reason:
+          reason instanceof Error
+            ? {
+                name: reason.name,
+                message: reason.message,
+                stack: reason.stack,
+              }
+            : reason,
         ...traceContext,
       });
 

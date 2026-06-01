@@ -1,10 +1,4 @@
-import {
-  Injectable,
-  NestInterceptor,
-  ExecutionContext,
-  CallHandler,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, NestInterceptor, ExecutionContext, CallHandler, Logger } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { Request, Response } from 'express';
@@ -78,17 +72,14 @@ export class LoggingInterceptor implements NestInterceptor {
             );
           }
         },
-        error: (error) => {
+        error: error => {
           const duration = Date.now() - startTime;
 
-          this.logger.error(
-            `Request failed: ${request.method} ${request.url}`,
-            {
-              ...requestLog,
-              duration: `${duration}ms`,
-              error: error.message,
-            },
-          );
+          this.logger.error(`Request failed: ${request.method} ${request.url}`, {
+            ...requestLog,
+            duration: `${duration}ms`,
+            error: error.message,
+          });
         },
       }),
     );

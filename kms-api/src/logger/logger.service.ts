@@ -41,8 +41,8 @@ function createLoggerOptions(config: LoggerConfig): LoggerOptions {
       env: config.environment,
     },
     formatters: {
-      level: (label) => ({ level: label }),
-      bindings: (bindings) => ({
+      level: label => ({ level: label }),
+      bindings: bindings => ({
         pid: bindings.pid,
         hostname: bindings.hostname,
       }),
@@ -162,10 +162,7 @@ export class AppLogger implements NestLoggerService {
   /**
    * Formats message and extracts context
    */
-  private formatMessage(
-    message: any,
-    ...optionalParams: any[]
-  ): { msg: string; ctx: LogContext } {
+  private formatMessage(message: any, ...optionalParams: any[]): { msg: string; ctx: LogContext } {
     let msg = typeof message === 'string' ? message : JSON.stringify(message);
     let ctx: LogContext = {};
 

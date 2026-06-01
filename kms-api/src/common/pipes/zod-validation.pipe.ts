@@ -114,7 +114,7 @@ export function formatZodErrors(issues: ZodIssue[]): Array<{
   message: string;
   code: string;
 }> {
-  return issues.map((issue) => ({
+  return issues.map(issue => ({
     field: issue.path.join('.'),
     message: issue.message,
     code: issue.code,

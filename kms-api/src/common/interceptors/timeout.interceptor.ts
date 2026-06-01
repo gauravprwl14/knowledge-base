@@ -36,13 +36,10 @@ export class TimeoutInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     return next.handle().pipe(
       timeout(this.timeoutMs),
-      catchError((error) => {
+      catchError(error => {
         if (error instanceof TimeoutError) {
           return throwError(
-            () =>
-              new RequestTimeoutException(
-                `Request timeout after ${this.timeoutMs}ms`,
-              ),
+            () => new RequestTimeoutException(`Request timeout after ${this.timeoutMs}ms`),
           );
         }
         return throwError(() => error);

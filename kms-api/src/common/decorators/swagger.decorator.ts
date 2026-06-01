@@ -116,8 +116,7 @@ export function ApiEndpoint(options: ApiEndpointOptions) {
 /**
  * API authentication decorators
  */
-export const ApiAuth = () =>
-  applyDecorators(ApiBearerAuth('jwt'), ApiSecurity('api-key'));
+export const ApiAuth = () => applyDecorators(ApiBearerAuth('jwt'), ApiSecurity('api-key'));
 
 export const ApiBearerAuthOnly = () => ApiBearerAuth('jwt');
 

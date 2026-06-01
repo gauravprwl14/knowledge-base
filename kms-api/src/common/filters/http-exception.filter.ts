@@ -148,11 +148,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     // Log based on status code severity
     if (status >= 500) {
-      this.logger.error(
-        `[${status}] ${errorResponse.error.message}`,
-        exception.stack,
-        logData,
-      );
+      this.logger.error(`[${status}] ${errorResponse.error.message}`, exception.stack, logData);
     } else if (status >= 400) {
       this.logger.warn(`[${status}] ${errorResponse.error.message}`, logData);
     } else {
