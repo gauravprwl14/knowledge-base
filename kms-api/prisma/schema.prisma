@@ -280,6 +280,21 @@ model KmsFile {
   createdAt          DateTime    @default(now()) @map("created_at")
   updatedAt          DateTime    @updatedAt @map("updated_at")
 
+  /// Google Drive parent folder ID (external ID, not a UUID).
+  /// Allows building a virtual folder tree without a separate folders table.
+  parentFolderId     String?     @map("parent_folder_id") @db.VarChar(255)
+
+  /// True when this row represents a Google Drive folder entry (not a file).
+  /// Folder rows are synced so the UI can render the full tree; they are
+  /// never sent to the embed queue.
+  isFolder           Boolean     @default(false) @map("is_folder")
+
+  /// True when the file is a Google Workspace document (Docs, Sheets, Slides).
+  /// These cannot be downloaded directly — they need a Drive export call.
+  /// Phase 1: synced as metadata-only (status=UNSUPPORTED until export is
+  /// implemented).  Phase 2: export to plain text / CSV for embedding.
+  isGAppsFile        Boolean     @default(false) @map("is_gapps_file")
+
   source               KmsSource              @relation(fields: [sourceId], references: [id], onDelete: Cascade)
   chunks               KmsChunk[]
   transcriptionLinks   KmsTranscriptionLink[]
