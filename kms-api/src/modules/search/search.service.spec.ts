@@ -93,7 +93,7 @@ describe('SearchService', () => {
       global.fetch = jest.fn().mockRejectedValue(new Error('connection refused'));
 
       await expect(service.search({ q: 'test' }, 'user-1')).rejects.toThrow(AppError);
-      const err = await service.search({ q: 'test' }, 'user-1').catch((e) => e) as AppError;
+      const err = (await service.search({ q: 'test' }, 'user-1').catch(e => e)) as AppError;
       expect((err as any).code).toMatch(/EXT/);
     });
 
@@ -116,9 +116,11 @@ describe('SearchService', () => {
     });
 
     it('throws SERVICE_UNAVAILABLE on timeout (AbortError)', async () => {
-      global.fetch = jest.fn().mockRejectedValue(
-        Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }),
-      );
+      global.fetch = jest
+        .fn()
+        .mockRejectedValue(
+          Object.assign(new Error('The operation was aborted'), { name: 'AbortError' }),
+        );
 
       await expect(service.search({ q: 'timeout' }, 'user-1')).rejects.toThrow(AppError);
     });

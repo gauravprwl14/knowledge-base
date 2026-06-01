@@ -57,19 +57,13 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   async validate(payload: JwtPayload): Promise<any> {
     // Ensure this is an access token
     if (payload.type !== 'access') {
-      throw ErrorFactory.authentication(
-        ERROR_CODES.AUT.TOKEN_INVALID.code,
-        'Invalid token type',
-      );
+      throw ErrorFactory.authentication(ERROR_CODES.AUT.TOKEN_INVALID.code, 'Invalid token type');
     }
 
     const user = await this.userRepository.findUnique({ id: payload.sub });
 
     if (!user) {
-      throw ErrorFactory.authentication(
-        ERROR_CODES.AUT.UNAUTHENTICATED.code,
-        'User not found',
-      );
+      throw ErrorFactory.authentication(ERROR_CODES.AUT.UNAUTHENTICATED.code, 'User not found');
     }
 
     // Check user status

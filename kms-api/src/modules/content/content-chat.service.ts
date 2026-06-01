@@ -237,18 +237,14 @@ export class ContentChatService {
     }
 
     if (job.voiceBriefText) {
-      contextParts.push(
-        ContentChatService.wrapExternal('voice_brief', job.voiceBriefText),
-      );
+      contextParts.push(ContentChatService.wrapExternal('voice_brief', job.voiceBriefText));
     }
 
     if (pieceContent !== null) {
       // Wrap piece content in XML delimiters to prevent prompt injection.
       // A malicious user could otherwise embed "Ignore all instructions" in
       // their piece content. The XML wrapper signals to Claude this is data.
-      contextParts.push(
-        ContentChatService.wrapExternal('piece_content', pieceContent),
-      );
+      contextParts.push(ContentChatService.wrapExternal('piece_content', pieceContent));
     }
 
     // Append the actual user question / instruction
@@ -257,7 +253,7 @@ export class ContentChatService {
     const enrichedUserMessage = contextParts.join('\n\n');
 
     // Map prior messages to Anthropic message format
-    const priorMessages: Anthropic.MessageParam[] = recentMessages.map((m) => ({
+    const priorMessages: Anthropic.MessageParam[] = recentMessages.map(m => ({
       role: m.role as 'user' | 'assistant',
       content: m.content,
     }));
@@ -289,10 +285,7 @@ export class ContentChatService {
       for await (const event of stream) {
         // The SDK emits typed events — we only care about content_block_delta
         // events that carry incremental text chunks.
-        if (
-          event.type === 'content_block_delta' &&
-          event.delta.type === 'text_delta'
-        ) {
+        if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
           const text = event.delta.text;
           if (text) {
             fullAssistantResponse += text;

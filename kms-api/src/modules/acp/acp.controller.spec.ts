@@ -208,9 +208,7 @@ describe('AcpController', () => {
 
     it('delegates to acpService.runPrompt with sessionId, dto, and userId', () => {
       const dto = makePromptDto('What is BGE-M3?');
-      const observable = of<MessageEvent>(
-        makeSseEvent({ type: 'done', data: {} }),
-      );
+      const observable = of<MessageEvent>(makeSseEvent({ type: 'done', data: {} }));
       mockAcpService.runPrompt.mockReturnValue(observable);
 
       controller.promptSession(TEST_SESSION_ID, dto, req);
@@ -249,7 +247,13 @@ describe('AcpController', () => {
     it('SSE stream emits tool_call_start and tool_call_result events', async () => {
       const dto = makePromptDto('Search something');
       const events: MessageEvent[] = [
-        makeSseEvent({ type: 'tool_call_start', data: { tool: 'kms_search', args: { query: 'Search something', mode: 'hybrid', limit: 5 } } }),
+        makeSseEvent({
+          type: 'tool_call_start',
+          data: {
+            tool: 'kms_search',
+            args: { query: 'Search something', mode: 'hybrid', limit: 5 },
+          },
+        }),
         makeSseEvent({ type: 'tool_call_result', data: { tool: 'kms_search', resultCount: 3 } }),
         makeSseEvent({ type: 'done', data: {} }),
       ];

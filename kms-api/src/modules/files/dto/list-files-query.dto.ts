@@ -1,5 +1,15 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsInt, IsArray, Min, Max, IsEnum, IsUUID, IsIn } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  IsInt,
+  IsArray,
+  Min,
+  Max,
+  IsEnum,
+  IsUUID,
+  IsIn,
+} from 'class-validator';
 import { Type, Transform } from 'class-transformer';
 import { FileStatus } from '@prisma/client';
 
@@ -15,7 +25,13 @@ import { FileStatus } from '@prisma/client';
  *   UNSUPPORTED   → "unsupported"
  *   DELETED       → "deleted"
  */
-export type EmbeddingStatus = 'pending' | 'processing' | 'embedded' | 'failed' | 'unsupported' | 'deleted';
+export type EmbeddingStatus =
+  | 'pending'
+  | 'processing'
+  | 'embedded'
+  | 'failed'
+  | 'unsupported'
+  | 'deleted';
 
 /**
  * Maps an EmbeddingStatus filter value to the underlying FileStatus enum value
@@ -129,7 +145,10 @@ export class ListFilesQueryDto {
   embeddingStatus?: EmbeddingStatus;
 
   /** Column to sort by. Defaults to createdAt. */
-  @ApiPropertyOptional({ enum: ['createdAt', 'updatedAt', 'name', 'sizeBytes'], description: 'Sort column' })
+  @ApiPropertyOptional({
+    enum: ['createdAt', 'updatedAt', 'name', 'sizeBytes'],
+    description: 'Sort column',
+  })
   @IsOptional()
   @IsIn(['createdAt', 'updatedAt', 'name', 'sizeBytes'])
   sortBy?: FilesSortBy;

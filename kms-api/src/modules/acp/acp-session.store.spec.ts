@@ -106,10 +106,7 @@ describe('AcpSessionStore', () => {
     it('generates a unique sessionId for each call', async () => {
       cacheSet.mockResolvedValue(undefined);
 
-      const [a, b] = await Promise.all([
-        store.create('user-001'),
-        store.create('user-001'),
-      ]);
+      const [a, b] = await Promise.all([store.create('user-001'), store.create('user-001')]);
 
       expect(a.sessionId).not.toBe(b.sessionId);
     });
@@ -139,11 +136,7 @@ describe('AcpSessionStore', () => {
 
       await store.get('sess-001');
 
-      expect(cacheSet).toHaveBeenCalledWith(
-        'kms:acp:session:sess-001',
-        expect.any(Object),
-        3600,
-      );
+      expect(cacheSet).toHaveBeenCalledWith('kms:acp:session:sess-001', expect.any(Object), 3600);
     });
 
     it('updates lastTouchedAt on every get()', async () => {

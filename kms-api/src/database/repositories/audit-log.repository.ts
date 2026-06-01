@@ -124,10 +124,7 @@ export class AuditLogRepository extends BaseRepository<
    * @returns Array of audit logs
    */
   async findByResource(resource: string, resourceId: string): Promise<AuditLog[]> {
-    return this.findMany(
-      { resource, resourceId },
-      { createdAt: 'desc' },
-    );
+    return this.findMany({ resource, resourceId }, { createdAt: 'desc' });
   }
 
   /**
@@ -164,7 +161,7 @@ export class AuditLogRepository extends BaseRepository<
       select: { action: true },
       distinct: ['action'],
     });
-    return results.map((r) => r.action);
+    return results.map(r => r.action);
   }
 
   /**

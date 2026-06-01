@@ -8,12 +8,7 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiBearerAuth,
-  ApiParam,
-  ApiBody,
-} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiParam, ApiBody } from '@nestjs/swagger';
 import { FilesService } from './files.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -71,7 +66,8 @@ export class ScanController {
           type: 'string',
           enum: ['FULL', 'INCREMENTAL'],
           default: 'FULL',
-          description: 'FULL re-indexes everything; INCREMENTAL processes only changes since last scan',
+          description:
+            'FULL re-indexes everything; INCREMENTAL processes only changes since last scan',
         },
       },
     },
@@ -107,10 +103,7 @@ export class ScanController {
     isArray: true,
     responses: [{ status: HttpStatus.NOT_FOUND, description: 'Source not found' }],
   })
-  async getScanHistory(
-    @Param('sourceId') sourceId: string,
-    @CurrentUser('id') userId: string,
-  ) {
+  async getScanHistory(@Param('sourceId') sourceId: string, @CurrentUser('id') userId: string) {
     return this.filesService.getScanHistory(sourceId, userId);
   }
 }

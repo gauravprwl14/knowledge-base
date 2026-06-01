@@ -72,7 +72,8 @@ describe('MinioService', () => {
 
   describe('getPresignedUrl', () => {
     it('returns the URL string from the minio client', async () => {
-      const expectedUrl = 'http://localhost:9000/kms-transcripts/transcripts/u1/j1.txt?X-Amz-Signature=abc';
+      const expectedUrl =
+        'http://localhost:9000/kms-transcripts/transcripts/u1/j1.txt?X-Amz-Signature=abc';
       mockPresignedGetObject.mockResolvedValue(expectedUrl);
 
       const svc = makeService();
@@ -90,7 +91,9 @@ describe('MinioService', () => {
       mockPresignedGetObject.mockRejectedValue(new Error('connection refused'));
 
       const svc = makeService();
-      await expect(svc.getPresignedUrl('transcripts/u1/j1.txt')).rejects.toThrow('connection refused');
+      await expect(svc.getPresignedUrl('transcripts/u1/j1.txt')).rejects.toThrow(
+        'connection refused',
+      );
     });
   });
 
@@ -114,7 +117,9 @@ describe('MinioService', () => {
       mockGetObject.mockRejectedValue(new Error('NoSuchKey'));
 
       const svc = makeService();
-      await expect(svc.getTranscriptText('transcripts/u1/missing.txt')).rejects.toThrow('NoSuchKey');
+      await expect(svc.getTranscriptText('transcripts/u1/missing.txt')).rejects.toThrow(
+        'NoSuchKey',
+      );
     });
   });
 

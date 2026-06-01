@@ -34,7 +34,8 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
     super({
       clientID: config.auth.googleClientId || 'GOOGLE_CLIENT_ID_NOT_SET',
       clientSecret: config.auth.googleClientSecret || 'GOOGLE_CLIENT_SECRET_NOT_SET',
-      callbackURL: config.auth.googleCallbackUrl || 'http://localhost:8000/api/v1/auth/google/callback',
+      callbackURL:
+        config.auth.googleCallbackUrl || 'http://localhost:8000/api/v1/auth/google/callback',
       scope: ['email', 'profile'],
     });
   }
@@ -92,7 +93,8 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
       } else {
         // Create new user via Google OAuth
         const firstName = profile.name?.givenName || profile.displayName?.split(' ')[0] || '';
-        const lastName = profile.name?.familyName || profile.displayName?.split(' ').slice(1).join(' ') || '';
+        const lastName =
+          profile.name?.familyName || profile.displayName?.split(' ').slice(1).join(' ') || '';
 
         user = await this.userRepository.create({
           email: normalizedEmail,

@@ -1,10 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 import { AppLogger } from '../../logger/logger.service';
 import { AppError } from '../../errors/types/app-error';
 import { ERROR_CODES } from '../../errors/error-codes';
 import { FileStatus, Prisma, ScanJobType } from '@prisma/client';
-import { FileRepository, ListFilesParams, FilesPage } from '../../database/repositories/file.repository';
+import {
+  FileRepository,
+  ListFilesParams,
+  FilesPage,
+} from '../../database/repositories/file.repository';
 import { ScanJobRepository } from '../../database/repositories/scan-job.repository';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { EmbedJobPublisher } from '../../queue/publishers/embed-job.publisher';
@@ -35,6 +41,32 @@ export function deriveEmbeddingStatus(status: FileStatus): EmbeddingStatus {
 // ---------------------------------------------------------------------------
 // DTOs / types
 // ---------------------------------------------------------------------------
+
+/**
+ * Response shape for GET /files/stats.
+ *
+ * Provides a summary of indexed files for the authenticated user, including
+ * per-status counts, folder/GApps file counts, the current embedding mode,
+ * and the timestamp of the last completed scan job.
+ */
+export interface FileStatsDto {
+  /** Total number of non-deleted files */
+  total: number;
+  /** File count grouped by FileStatus (e.g. { PENDING: 12, INDEXED: 45 }) */
+  byStatus: Record<string, number>;
+  /** Number of rows with is_folder = true */
+  totalFolders: number;
+  /** Number of rows with is_gapps_file = true */
+  totalGAppsFiles: number;
+  /**
+   * Embedding mode from .kms/config.json features.embedding.mode.
+   * "auto"   = files are embedded immediately after scan.
+   * "manual" = files are synced but embedding only happens on explicit user request.
+   */
+  embeddingMode: string;
+  /** ISO timestamp of the last completed/errored scan job, or undefined if none */
+  lastScanAt?: string;
+}
 
 /** A single file within a duplicate group. */
 export interface DuplicateFile {
@@ -99,7 +131,9 @@ export class FilesService {
    * @param params - Filter and pagination options.
    * @returns Paginated file list with a nextCursor for the following page.
    */
-  async listFiles(params: ListFilesParams & { embeddingStatus?: EmbeddingStatus }): Promise<FilesPage & { items: Array<ReturnType<typeof Object.assign>> }> {
+  async listFiles(
+    params: ListFilesParams & { embeddingStatus?: EmbeddingStatus },
+  ): Promise<FilesPage & { items: Array<ReturnType<typeof Object.assign>> }> {
     this.logger.info('listFiles', { userId: params.userId, limit: params.limit });
 
     // FR-13: embeddingStatus query param maps to FileStatus in the repository
@@ -113,11 +147,11 @@ export class FilesService {
     // FR-01: add derived embeddingStatus to every item.
     // Convert sizeBytes BigInt → Number to avoid JSON serialization errors
     // (Fastify's serializer cannot handle BigInt values).
-    const itemsWithEmbeddingStatus = page.items.map((file) => ({
+    const itemsWithEmbeddingStatus = page.items.map(file => ({
       ...(file as object),
       sizeBytes: file.sizeBytes != null ? Number(file.sizeBytes) : null,
       embeddingStatus: deriveEmbeddingStatus(file.status as FileStatus),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
     })) as unknown as typeof page.items;
 
     return { ...page, items: itemsWithEmbeddingStatus };
@@ -239,21 +273,42 @@ export class FilesService {
   // ---------------------------------------------------------------------------
 
   /**
-   * Bulk re-queues up to 100 files for re-embedding.
+   * Bulk re-queues files for re-embedding.
    *
+   * **Mode A — explicit IDs** (existing behaviour):
+   * When `folderExternalId` is absent, processes the `ids` array.
    * Finds all files in `ids` that belong to `userId`, resets their status to
    * PENDING, and publishes an embed job message to `kms.embed` for each one.
-   * Files owned by other users are silently ignored — this is intentional to
-   * avoid leaking resource existence via error responses (no-op, not 403).
-   *
    * Returns `{ queued: 0 }` for an empty array without throwing.
    * Throws `AppError FIL0002 (422)` when ids.length > 100.
    *
-   * @param ids - Array of file UUIDs (max 100).
-   * @param userId - Authenticated user UUID.
+   * **Mode B — folder-based expansion** (Phase 1, flat only):
+   * When `folderExternalId` is provided, the `ids` array is ignored.
+   * Queries all non-deleted, non-folder, non-GApps files whose
+   * `parentFolderId` matches the given external folder ID, then queues them.
+   * Phase 1 limitation: only **direct children** are expanded; recursive
+   * sub-folder traversal is deferred to Phase 2.
+   *
+   * Files owned by other users are silently ignored in both modes — this is
+   * intentional to avoid leaking resource existence via error responses.
+   *
+   * @param ids              - Array of file UUIDs (max 100). Used in Mode A only.
+   * @param userId           - Authenticated user UUID.
+   * @param folderExternalId - External Drive folder ID. Activates Mode B when provided.
    * @returns `{ queued: N }` where N is the count of files actually queued.
+   * @throws AppError FIL0002 (422) when Mode A and ids.length > 100.
    */
-  async bulkReEmbed(ids: string[], userId: string): Promise<{ queued: number }> {
+  async bulkReEmbed(
+    ids: string[],
+    userId: string,
+    folderExternalId?: string,
+  ): Promise<{ queued: number }> {
+    // ── Mode B: folder-based expansion (Phase 1 — direct children only) ───
+    if (folderExternalId) {
+      return this.bulkReEmbedByFolder(folderExternalId, userId);
+    }
+
+    // ── Mode A: explicit file IDs ──────────────────────────────────────────
     if (ids.length > 100) {
       throw new AppError({
         code: ERROR_CODES.FIL.BULK_LIMIT_EXCEEDED.code,
@@ -272,13 +327,16 @@ export class FilesService {
     });
 
     if (ownedFiles.length === 0) {
-      this.logger.info('bulkReEmbed — no owned files found; no-op', { requested: ids.length, userId });
+      this.logger.info('bulkReEmbed — no owned files found; no-op', {
+        requested: ids.length,
+        userId,
+      });
       return { queued: 0 };
     }
 
     // Reset status to PENDING for all owned files in one batch
     await this.prisma.kmsFile.updateMany({
-      where: { id: { in: ownedFiles.map((f) => f.id) }, userId },
+      where: { id: { in: ownedFiles.map(f => f.id) }, userId },
       data: { status: FileStatus.PENDING, updatedAt: new Date() },
     });
 
@@ -309,7 +367,94 @@ export class FilesService {
       }
     }
 
-    this.logger.info('bulkReEmbed completed', { requested: ids.length, owned: ownedFiles.length, queued, userId });
+    this.logger.info('bulkReEmbed completed', {
+      requested: ids.length,
+      owned: ownedFiles.length,
+      queued,
+      userId,
+    });
+    return { queued };
+  }
+
+  /**
+   * Mode B implementation for bulkReEmbed.
+   *
+   * Finds all non-deleted, non-folder, non-GApps direct children of the given
+   * Drive folder (matched by `parentFolderId` = `folderExternalId`) that belong
+   * to `userId`, resets their status to PENDING, and publishes embed job
+   * messages for each.
+   *
+   * Phase 1 limitation: only direct children are expanded. Recursive
+   * sub-folder traversal is NOT implemented in this phase.
+   *
+   * @param folderExternalId - External Drive folder ID (not the internal UUID).
+   * @param userId           - Authenticated user UUID.
+   * @returns `{ queued: N }` where N is the count of files actually queued.
+   */
+  private async bulkReEmbedByFolder(
+    folderExternalId: string,
+    userId: string,
+  ): Promise<{ queued: number }> {
+    this.logger.info('bulkReEmbedByFolder — start', { folderExternalId, userId });
+
+    // Query direct non-folder, non-GApps children of the folder.
+    // Phase 1: flat expansion only — no recursive sub-folder traversal.
+    const files = await this.prisma.kmsFile.findMany({
+      where: {
+        userId,
+        parentFolderId: folderExternalId,
+        deletedAt: null,
+        isFolder: false,
+        isGAppsFile: false,
+      },
+      select: { id: true, sourceId: true, name: true, path: true, mimeType: true, sizeBytes: true },
+    });
+
+    if (files.length === 0) {
+      this.logger.info('bulkReEmbedByFolder — no eligible files found; no-op', {
+        folderExternalId,
+        userId,
+      });
+      return { queued: 0 };
+    }
+
+    // Reset all matched files to PENDING in one batch
+    await this.prisma.kmsFile.updateMany({
+      where: { id: { in: files.map(f => f.id) }, userId },
+      data: { status: FileStatus.PENDING, updatedAt: new Date() },
+    });
+
+    // Publish an embed job for each file
+    let queued = 0;
+    for (const file of files) {
+      try {
+        await this.embedJobPublisher.publishEmbedJob({
+          scan_job_id: file.id,
+          source_id: file.sourceId,
+          user_id: userId,
+          file_path: file.path,
+          original_filename: file.name,
+          mime_type: file.mimeType ?? undefined,
+          file_size_bytes: file.sizeBytes != null ? Number(file.sizeBytes) : undefined,
+          source_type: 'reembed',
+          source_metadata: {},
+        });
+        queued += 1;
+      } catch (err) {
+        this.logger.error('bulkReEmbedByFolder — failed to publish embed job', {
+          fileId: file.id,
+          userId,
+          error: String(err),
+        });
+      }
+    }
+
+    this.logger.info('bulkReEmbedByFolder — done', {
+      folderExternalId,
+      userId,
+      found: files.length,
+      queued,
+    });
     return { queued };
   }
 
@@ -328,11 +473,7 @@ export class FilesService {
    * @param scanType - 'FULL' | 'INCREMENTAL' (default: 'FULL').
    * @returns The new or existing KmsScanJob record.
    */
-  async triggerScan(
-    sourceId: string,
-    userId: string,
-    scanType: 'FULL' | 'INCREMENTAL' = 'FULL',
-  ) {
+  async triggerScan(sourceId: string, userId: string, scanType: 'FULL' | 'INCREMENTAL' = 'FULL') {
     // Verify the source belongs to this user
     const source = await this.prisma.kmsSource.findFirst({ where: { id: sourceId, userId } });
     if (!source) {
@@ -342,7 +483,11 @@ export class FilesService {
     // Return existing active job rather than creating a duplicate
     const existing = await this.scanJobRepo.findActiveBySourceId(sourceId, userId);
     if (existing) {
-      this.logger.info('scan job already active — returning existing', { sourceId, jobId: existing.id, userId });
+      this.logger.info('scan job already active — returning existing', {
+        sourceId,
+        jobId: existing.id,
+        userId,
+      });
       return existing;
     }
 
@@ -361,11 +506,20 @@ export class FilesService {
       // Rollback the orphaned job so the next attempt creates a fresh one
       // and retries the publish rather than returning a permanently-stuck job.
       await this.scanJobRepo.delete({ id: job.id });
-      this.logger.error('scan_job_publish_failed — job rolled back', { jobId: job.id, sourceId, error: String(err) });
+      this.logger.error('scan_job_publish_failed — job rolled back', {
+        jobId: job.id,
+        sourceId,
+        error: String(err),
+      });
       throw err;
     }
 
-    this.logger.info('scan job created and published', { jobId: job.id, sourceId, scanType, userId });
+    this.logger.info('scan job created and published', {
+      jobId: job.id,
+      sourceId,
+      scanType,
+      userId,
+    });
     return job;
   }
 
@@ -468,14 +622,16 @@ export class FilesService {
    *   bytes, and the list of matching files.
    */
   async getDuplicateGroups(userId: string): Promise<DuplicateGroup[]> {
-    const rows = await this.prisma.$queryRaw<Array<{
-      checksum: string;
-      file_ids: string;
-      file_names: string;
-      file_sizes: string;
-      source_ids: string;
-      created_ats: string;
-    }>>`
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        checksum: string;
+        file_ids: string;
+        file_names: string;
+        file_sizes: string;
+        source_ids: string;
+        created_ats: string;
+      }>
+    >`
       SELECT
         f.checksum_sha256                                               AS checksum,
         string_agg(f.id::text,           ',' ORDER BY f.created_at)   AS file_ids,
@@ -494,12 +650,12 @@ export class FilesService {
 
     this.logger.info('getDuplicateGroups', { userId, count: rows.length });
 
-    return rows.map((row) => {
-      const ids      = row.file_ids.split(',');
-      const names    = row.file_names.split('|||');
-      const sizes    = row.file_sizes.split(',');
+    return rows.map(row => {
+      const ids = row.file_ids.split(',');
+      const names = row.file_names.split('|||');
+      const sizes = row.file_sizes.split(',');
       const sourceIds = row.source_ids.split(',');
-      const dates    = row.created_ats.split(',');
+      const dates = row.created_ats.split(',');
 
       // Sum of sizes for all files except the canonical (index 0, the oldest)
       const totalWastedBytes = ids
@@ -518,6 +674,127 @@ export class FilesService {
         })),
       };
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // FILE STATS
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Returns embedding analytics and file statistics for the authenticated user.
+   *
+   * Aggregates file counts by status, folder and GApps file totals, the
+   * current embedding mode from .kms/config.json, and the timestamp of the
+   * last completed (or errored) scan job.
+   *
+   * All queries are scoped to `userId` and exclude soft-deleted rows
+   * (deletedAt IS NULL in the WHERE clause).
+   *
+   * The embedding mode is read directly from the config file rather than via
+   * FeatureFlagsService because the mode field is not a boolean flag and is
+   * not yet surfaced through that service's API.
+   *
+   * @param userId - Authenticated user UUID.
+   * @returns FileStatsDto with counts, embedding mode, and last scan timestamp.
+   */
+  async getFileStats(userId: string): Promise<FileStatsDto> {
+    this.logger.info('getFileStats', { userId });
+
+    // ── Step 1: Aggregate file counts by status ────────────────────────────
+    // Raw SQL GROUP BY avoids fetching all rows and is significantly faster
+    // than multiple ORM count() calls for users with many files.
+    type StatusRow = { status: string; count: string };
+    const statusRows = await this.prisma.$queryRaw<StatusRow[]>`
+      SELECT status::text, COUNT(*)::text AS count
+      FROM   kms_files
+      WHERE  user_id   = ${userId}::uuid
+        AND  deleted_at IS NULL
+      GROUP  BY status
+    `;
+
+    const byStatus: Record<string, number> = {};
+    let total = 0;
+    for (const row of statusRows) {
+      const n = parseInt(row.count, 10);
+      byStatus[row.status] = n;
+      total += n;
+    }
+
+    // ── Step 2: Count folder rows ──────────────────────────────────────────
+    const foldersResult = await this.prisma.kmsFile.count({
+      where: { userId, deletedAt: null, isFolder: true },
+    });
+
+    // ── Step 3: Count GApps file rows ──────────────────────────────────────
+    const gappsResult = await this.prisma.kmsFile.count({
+      where: { userId, deletedAt: null, isGAppsFile: true },
+    });
+
+    // ── Step 4: Read embedding mode from .kms/config.json ─────────────────
+    // We read the config directly because FeatureFlagsService only exposes
+    // boolean enabled flags; the mode string is a separate field.
+    const embeddingMode = this.readEmbeddingMode();
+
+    // ── Step 5: Get timestamp of last completed/errored scan job ──────────
+    const lastJob = await this.prisma.kmsScanJob.findFirst({
+      where: {
+        userId,
+        status: { in: ['COMPLETED', 'FAILED'] as any },
+      },
+      orderBy: { updatedAt: 'desc' },
+      select: { updatedAt: true },
+    });
+
+    this.logger.info('getFileStats done', {
+      userId,
+      total,
+      totalFolders: foldersResult,
+      totalGAppsFiles: gappsResult,
+      embeddingMode,
+    });
+
+    return {
+      total,
+      byStatus,
+      totalFolders: foldersResult,
+      totalGAppsFiles: gappsResult,
+      embeddingMode,
+      lastScanAt: lastJob?.updatedAt?.toISOString(),
+    };
+  }
+
+  /**
+   * Reads the `features.embedding.mode` value from `.kms/config.json`.
+   *
+   * Falls back to `"auto"` when the config file is missing or the field is
+   * absent — this matches the default value defined in the config schema.
+   *
+   * @returns The embedding mode string, typically `"auto"` or `"manual"`.
+   */
+  private readEmbeddingMode(): string {
+    // Search the same paths that FeatureFlagsService uses so the lookup is
+    // consistent regardless of where the process was started from.
+    const configPaths = [
+      path.resolve(process.cwd(), '../.kms/config.json'),
+      path.resolve(process.cwd(), '../../.kms/config.json'),
+      path.resolve(process.cwd(), '.kms/config.json'),
+    ];
+
+    for (const p of configPaths) {
+      if (fs.existsSync(p)) {
+        try {
+          const raw = fs.readFileSync(p, 'utf-8');
+          const config = JSON.parse(raw) as {
+            features?: { embedding?: { mode?: string } };
+          };
+          return config?.features?.embedding?.mode ?? 'auto';
+        } catch {
+          // Parse failure — fall through to default
+        }
+      }
+    }
+
+    return 'auto';
   }
 
   // ---------------------------------------------------------------------------
@@ -643,7 +920,11 @@ export class FilesService {
     if (!rows.length || !rows[0].transcript_path) return null;
 
     const url = await this.minioService.getPresignedUrl(rows[0].transcript_path);
-    this.logger.info('transcript presigned url generated', { fileId, userId, objectKey: rows[0].transcript_path });
+    this.logger.info('transcript presigned url generated', {
+      fileId,
+      userId,
+      objectKey: rows[0].transcript_path,
+    });
     return { url };
   }
 
@@ -764,7 +1045,12 @@ export class FilesService {
     if (!rows.length || !rows[0].transcript_path) return null;
 
     const text = await this.minioService.getTranscriptText(rows[0].transcript_path);
-    this.logger.info('transcript text fetched from minio', { fileId, userId, objectKey: rows[0].transcript_path, chars: text.length });
+    this.logger.info('transcript text fetched from minio', {
+      fileId,
+      userId,
+      objectKey: rows[0].transcript_path,
+      chars: text.length,
+    });
     return { text };
   }
 }

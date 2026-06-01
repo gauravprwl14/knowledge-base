@@ -1,6 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { FilesService, deriveEmbeddingStatus } from './files.service';
-import { FileRepository, ListFilesParams, FilesPage } from '../../database/repositories/file.repository';
+import {
+  FileRepository,
+  ListFilesParams,
+  FilesPage,
+} from '../../database/repositories/file.repository';
 import { ScanJobRepository } from '../../database/repositories/scan-job.repository';
 import { AppLogger } from '../../logger/logger.service';
 import { AppError } from '../../errors/types/app-error';
@@ -103,7 +107,9 @@ describe('FilesService', () => {
   const mockPublishScanJob = jest.fn().mockResolvedValue(undefined);
 
   // MinioService mock
-  const mockMinioGetPresignedUrl = jest.fn().mockResolvedValue('https://minio.example.com/presigned');
+  const mockMinioGetPresignedUrl = jest
+    .fn()
+    .mockResolvedValue('https://minio.example.com/presigned');
   const mockMinioGetTranscriptText = jest.fn().mockResolvedValue('transcript text');
   const mockMinioService = {
     getPresignedUrl: mockMinioGetPresignedUrl,
@@ -164,7 +170,9 @@ describe('FilesService', () => {
       // embeddingStatus derived from status column
       expect(result.items[0]).toMatchObject({ id: 'file-001', embeddingStatus: 'pending' });
       expect(result.items[1]).toMatchObject({ id: 'file-002', embeddingStatus: 'embedded' });
-      expect(repoListFiles).toHaveBeenCalledWith(expect.objectContaining({ userId: 'user-001', limit: 20 }));
+      expect(repoListFiles).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'user-001', limit: 20 }),
+      );
     });
 
     it('returns empty page when user has no files', async () => {
@@ -238,11 +246,13 @@ describe('FilesService', () => {
       };
       await service.listFiles(params);
 
-      expect(repoListFiles).toHaveBeenCalledWith(expect.objectContaining({
-        userId: 'user-001',
-        sortBy: 'sizeBytes',
-        sortDir: 'desc',
-      }));
+      expect(repoListFiles).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-001',
+          sortBy: 'sizeBytes',
+          sortDir: 'desc',
+        }),
+      );
     });
 
     it('forwards sortBy=updatedAt with sortDir=asc to the repository', async () => {
@@ -428,10 +438,7 @@ describe('FilesService', () => {
 
       await service.bulkDeleteFiles(['file-001'], 'user-001');
 
-      expect(repoBulkDelete).toHaveBeenCalledWith(
-        expect.any(Array),
-        'user-001',
-      );
+      expect(repoBulkDelete).toHaveBeenCalledWith(expect.any(Array), 'user-001');
     });
   });
 
@@ -446,11 +453,7 @@ describe('FilesService', () => {
       const result = await service.bulkMoveFiles(['f1', 'f2'], 'col-001', 'user-001');
 
       expect(result).toEqual({ moved: 2 });
-      expect(repoBulkMoveToCollection).toHaveBeenCalledWith(
-        ['f1', 'f2'],
-        'col-001',
-        'user-001',
-      );
+      expect(repoBulkMoveToCollection).toHaveBeenCalledWith(['f1', 'f2'], 'col-001', 'user-001');
     });
 
     it('returns moved: 0 when no owned files match', async () => {
@@ -466,11 +469,7 @@ describe('FilesService', () => {
 
       await service.bulkMoveFiles(['file-001'], 'col-target', 'user-001');
 
-      expect(repoBulkMoveToCollection).toHaveBeenCalledWith(
-        ['file-001'],
-        'col-target',
-        'user-001',
-      );
+      expect(repoBulkMoveToCollection).toHaveBeenCalledWith(['file-001'], 'col-target', 'user-001');
     });
   });
 
@@ -602,7 +601,10 @@ describe('FilesService', () => {
       // Repository returns only owned files
       prismaKmsFileFindMany.mockResolvedValue([]);
 
-      const result = await service.bulkReEmbed(['foreign-file-001', 'foreign-file-002'], 'user-001');
+      const result = await service.bulkReEmbed(
+        ['foreign-file-001', 'foreign-file-002'],
+        'user-001',
+      );
 
       expect(result).toEqual({ queued: 0 });
       expect(mockPublishEmbedJob).not.toHaveBeenCalled();
@@ -618,7 +620,10 @@ describe('FilesService', () => {
     });
 
     it('rejects array > 100 items with AppError FIL0002 (422)', async () => {
-      const over100Ids = Array.from({ length: 101 }, (_, i) => `file-${String(i).padStart(3, '0')}`);
+      const over100Ids = Array.from(
+        { length: 101 },
+        (_, i) => `file-${String(i).padStart(3, '0')}`,
+      );
 
       await expect(service.bulkReEmbed(over100Ids, 'user-001')).rejects.toThrow(AppError);
 
@@ -656,10 +661,7 @@ describe('FilesService', () => {
       prismaKmsSourceFindFirst.mockResolvedValue(mockObsidianSource);
       prismaKmsFileCreate.mockResolvedValue({});
 
-      const result = await service.ingestNote(
-        { title: 'My Note', content: '# Hello' },
-        'user-001',
-      );
+      const result = await service.ingestNote({ title: 'My Note', content: '# Hello' }, 'user-001');
 
       expect(result).toHaveProperty('fileId');
       expect(result.sourceId).toBe('obs-src-001');
@@ -724,5 +726,222 @@ describe('deriveEmbeddingStatus()', () => {
 
   it('maps DELETED → "deleted"', () => {
     expect(deriveEmbeddingStatus(FileStatus.DELETED)).toBe('deleted');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// getFileStats()
+// ---------------------------------------------------------------------------
+
+describe('getFileStats()', () => {
+  let service: FilesService;
+
+  // PrismaService mocks for stats
+  const prismaQueryRaw = jest.fn();
+  const prismaKmsFileCount = jest.fn();
+  const prismaKmsScanJobFindFirst = jest.fn();
+
+  const mockPrismaStats = {
+    kmsSource: { findFirst: jest.fn(), create: jest.fn() },
+    kmsFile: {
+      count: prismaKmsFileCount,
+      create: jest.fn(),
+      update: jest.fn().mockResolvedValue({}),
+      findMany: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    kmsScanJob: { findFirst: prismaKmsScanJobFindFirst },
+    $executeRaw: jest.fn().mockResolvedValue(0),
+    $queryRaw: prismaQueryRaw,
+  };
+
+  const mockChildLogger2 = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
+  const mockLogger2 = {
+    child: jest.fn().mockReturnValue(mockChildLogger2),
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    debug: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module = await Test.createTestingModule({
+      providers: [
+        FilesService,
+        { provide: FileRepository, useValue: { listFiles: jest.fn(), findByIdAndUserId: jest.fn(), bulkDelete: jest.fn(), bulkMoveToCollection: jest.fn() } },
+        { provide: AppLogger, useValue: mockLogger2 },
+        { provide: PrismaService, useValue: mockPrismaStats },
+        { provide: EmbedJobPublisher, useValue: { publishEmbedJob: jest.fn().mockResolvedValue(undefined) } },
+        { provide: ScanJobRepository, useValue: { findActiveBySourceId: jest.fn(), createJob: jest.fn(), findBySourceId: jest.fn(), delete: jest.fn() } },
+        { provide: ScanJobPublisher, useValue: { publishScanJob: jest.fn().mockResolvedValue(undefined) } },
+        { provide: MinioService, useValue: { getPresignedUrl: jest.fn(), getTranscriptText: jest.fn() } },
+      ],
+    }).compile();
+    service = module.get<FilesService>(FilesService);
+  });
+
+  it('returns counts by status, folder and GApps totals, and embeddingMode', async () => {
+    prismaQueryRaw.mockResolvedValue([
+      { status: 'PENDING', count: '12' },
+      { status: 'INDEXED', count: '45' },
+      { status: 'ERROR', count: '3' },
+    ]);
+    prismaKmsFileCount
+      .mockResolvedValueOnce(5)  // totalFolders
+      .mockResolvedValueOnce(4); // totalGAppsFiles
+    prismaKmsScanJobFindFirst.mockResolvedValue({ updatedAt: new Date('2026-04-01T14:30:00.000Z') });
+
+    const result = await service.getFileStats('user-001');
+
+    expect(result.total).toBe(60); // 12 + 45 + 3
+    expect(result.byStatus).toEqual({ PENDING: 12, INDEXED: 45, ERROR: 3 });
+    expect(result.totalFolders).toBe(5);
+    expect(result.totalGAppsFiles).toBe(4);
+    // embeddingMode defaults to 'auto' in test env (no config file on CI path)
+    expect(['auto', 'manual']).toContain(result.embeddingMode);
+    expect(result.lastScanAt).toBe('2026-04-01T14:30:00.000Z');
+  });
+
+  it('returns lastScanAt as undefined when no scan jobs exist', async () => {
+    prismaQueryRaw.mockResolvedValue([]);
+    prismaKmsFileCount.mockResolvedValue(0);
+    prismaKmsScanJobFindFirst.mockResolvedValue(null);
+
+    const result = await service.getFileStats('user-001');
+
+    expect(result.lastScanAt).toBeUndefined();
+    expect(result.total).toBe(0);
+    expect(result.byStatus).toEqual({});
+  });
+
+  it('returns totalFolders=0 and totalGAppsFiles=0 for a source with no folders or GApps files', async () => {
+    prismaQueryRaw.mockResolvedValue([{ status: 'INDEXED', count: '10' }]);
+    prismaKmsFileCount.mockResolvedValue(0);
+    prismaKmsScanJobFindFirst.mockResolvedValue(null);
+
+    const result = await service.getFileStats('user-001');
+
+    expect(result.totalFolders).toBe(0);
+    expect(result.totalGAppsFiles).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// bulkReEmbed() — Mode B (folder-based expansion)
+// ---------------------------------------------------------------------------
+
+describe('bulkReEmbed() — Mode B (folderExternalId)', () => {
+  let service: FilesService;
+
+  const mockPublishEmbedJob2 = jest.fn().mockResolvedValue(undefined);
+  const prismaKmsFileFindMany2 = jest.fn();
+  const prismaKmsFileUpdateMany2 = jest.fn().mockResolvedValue({ count: 0 });
+
+  const mockPrisma2 = {
+    kmsSource: { findFirst: jest.fn(), create: jest.fn() },
+    kmsFile: {
+      count: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn().mockResolvedValue({}),
+      findMany: prismaKmsFileFindMany2,
+      updateMany: prismaKmsFileUpdateMany2,
+    },
+    kmsScanJob: { findFirst: jest.fn() },
+    $executeRaw: jest.fn().mockResolvedValue(0),
+    $queryRaw: jest.fn().mockResolvedValue([]),
+  };
+
+  const mockChildLogger3 = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
+  const mockLogger3 = {
+    child: jest.fn().mockReturnValue(mockChildLogger3),
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module = await Test.createTestingModule({
+      providers: [
+        FilesService,
+        { provide: FileRepository, useValue: { listFiles: jest.fn(), findByIdAndUserId: jest.fn(), bulkDelete: jest.fn(), bulkMoveToCollection: jest.fn() } },
+        { provide: AppLogger, useValue: mockLogger3 },
+        { provide: PrismaService, useValue: mockPrisma2 },
+        { provide: EmbedJobPublisher, useValue: { publishEmbedJob: mockPublishEmbedJob2 } },
+        { provide: ScanJobRepository, useValue: { findActiveBySourceId: jest.fn(), createJob: jest.fn(), findBySourceId: jest.fn(), delete: jest.fn() } },
+        { provide: ScanJobPublisher, useValue: { publishScanJob: jest.fn().mockResolvedValue(undefined) } },
+        { provide: MinioService, useValue: { getPresignedUrl: jest.fn(), getTranscriptText: jest.fn() } },
+      ],
+    }).compile();
+    service = module.get<FilesService>(FilesService);
+  });
+
+  it('queues direct children of the folder when folderExternalId is provided', async () => {
+    const files = [
+      { id: 'f1', sourceId: 'src-1', name: 'a.pdf', path: '/a.pdf', mimeType: 'application/pdf', sizeBytes: null },
+      { id: 'f2', sourceId: 'src-1', name: 'b.pdf', path: '/b.pdf', mimeType: 'application/pdf', sizeBytes: null },
+    ];
+    prismaKmsFileFindMany2.mockResolvedValue(files);
+
+    const result = await service.bulkReEmbed([], 'user-001', 'folder-ext-id');
+
+    expect(result).toEqual({ queued: 2 });
+    // updateMany uses the collected file IDs, not parentFolderId (already filtered in findMany)
+    expect(prismaKmsFileUpdateMany2).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: { in: ['f1', 'f2'] } }),
+      }),
+    );
+    expect(mockPublishEmbedJob2).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns queued:0 when folder has no eligible direct children', async () => {
+    prismaKmsFileFindMany2.mockResolvedValue([]);
+
+    const result = await service.bulkReEmbed([], 'user-001', 'empty-folder');
+
+    expect(result).toEqual({ queued: 0 });
+    expect(mockPublishEmbedJob2).not.toHaveBeenCalled();
+  });
+
+  it('ignores the ids array when folderExternalId is provided', async () => {
+    const files = [
+      { id: 'f3', sourceId: 'src-1', name: 'c.pdf', path: '/c.pdf', mimeType: 'application/pdf', sizeBytes: null },
+    ];
+    prismaKmsFileFindMany2.mockResolvedValue(files);
+
+    // Provide both ids and folderExternalId — folderExternalId should win
+    const result = await service.bulkReEmbed(
+      ['some-uuid-that-should-be-ignored'],
+      'user-001',
+      'folder-ext-id',
+    );
+
+    expect(result).toEqual({ queued: 1 });
+    // The query must use parentFolderId, not id: { in: [...] }
+    const [whereArg] = prismaKmsFileFindMany2.mock.calls[0];
+    expect(whereArg.where.parentFolderId).toBe('folder-ext-id');
+    expect(whereArg.where.id).toBeUndefined();
+  });
+
+  it('continues queuing remaining files when one publish fails', async () => {
+    const files = [
+      { id: 'f4', sourceId: 'src-1', name: 'd.pdf', path: '/d.pdf', mimeType: 'application/pdf', sizeBytes: null },
+      { id: 'f5', sourceId: 'src-1', name: 'e.pdf', path: '/e.pdf', mimeType: 'application/pdf', sizeBytes: null },
+    ];
+    prismaKmsFileFindMany2.mockResolvedValue(files);
+
+    // First publish fails; second succeeds
+    mockPublishEmbedJob2
+      .mockRejectedValueOnce(new Error('AMQP timeout'))
+      .mockResolvedValueOnce(undefined);
+
+    const result = await service.bulkReEmbed([], 'user-001', 'folder-ext-id');
+
+    // Only the successfully published file is counted
+    expect(result).toEqual({ queued: 1 });
+    // Error is logged via the child logger (this.logger = logger.child({...}))
+    expect(mockChildLogger3.error).toHaveBeenCalledTimes(1);
   });
 });

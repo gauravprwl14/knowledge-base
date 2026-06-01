@@ -86,7 +86,7 @@ export class ContentJobPublisher implements OnModuleInit, OnModuleDestroy {
     const url = process.env.RABBITMQ_URL ?? 'amqp://guest:guest@rabbitmq:5672/';
     try {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call
-      this.connection = await amqplib.connect(url) as any;
+      this.connection = (await amqplib.connect(url)) as any;
 
       // Guard against unhandled 'error' / 'close' events on the TCP connection.
       // Without these handlers Node.js escalates to an uncaught exception and
@@ -110,7 +110,7 @@ export class ContentJobPublisher implements OnModuleInit, OnModuleDestroy {
       });
 
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call
-      this.channel = await this.connection.createChannel() as any;
+      this.channel = (await this.connection.createChannel()) as any;
 
       // Assert the queue with the same DLX topology as other kms.* queues
       await this.channel.assertQueue(CONTENT_QUEUE, {
@@ -150,8 +150,16 @@ export class ContentJobPublisher implements OnModuleInit, OnModuleDestroy {
    */
   private async reconnect(): Promise<void> {
     // Tear down any stale handles before retrying
-    try { await this.channel?.close(); } catch { /* ignore */ }
-    try { await this.connection?.close(); } catch { /* ignore */ }
+    try {
+      await this.channel?.close();
+    } catch {
+      /* ignore */
+    }
+    try {
+      await this.connection?.close();
+    } catch {
+      /* ignore */
+    }
     this.channel = null;
     this.connection = null;
     await this.onModuleInit();
@@ -198,7 +206,12 @@ export class ContentJobPublisher implements OnModuleInit, OnModuleDestroy {
     });
 
     this.logger.info(
-      { job_id: message.job_id, user_id: message.user_id, step: message.step, queue: CONTENT_QUEUE },
+      {
+        job_id: message.job_id,
+        user_id: message.user_id,
+        step: message.step,
+        queue: CONTENT_QUEUE,
+      },
       'Content job published to RabbitMQ',
     );
   }

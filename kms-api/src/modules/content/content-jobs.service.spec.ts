@@ -184,7 +184,9 @@ describe('ContentJobsService', () => {
     });
 
     it('saves config snapshot at creation time from user ContentConfiguration', async () => {
-      const config = makeConfig({ platformConfig: { linkedin: { enabled: true, maxLength: 1200 } } });
+      const config = makeConfig({
+        platformConfig: { linkedin: { enabled: true, maxLength: 1200 } },
+      });
       prismaContentConfigFindUnique.mockResolvedValue(config);
       prismaVoiceProfileFindUnique.mockResolvedValue(null);
       prismaContentJobCreate.mockResolvedValue(
@@ -325,7 +327,9 @@ describe('ContentJobsService', () => {
       // Job belongs to user-999, not user-001
       prismaContentJobFindUnique.mockResolvedValue(makeJob({ userId: 'user-999' }));
 
-      await expect(service.getJob('job-001', 'user-001')).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.getJob('job-001', 'user-001')).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
     });
   });
 
@@ -335,7 +339,10 @@ describe('ContentJobsService', () => {
 
   describe('listJobs()', () => {
     it('returns only jobs for the requesting user', async () => {
-      const jobs = [makeJob({ userId: 'user-001' }), makeJob({ id: 'job-002', userId: 'user-001' })];
+      const jobs = [
+        makeJob({ userId: 'user-001' }),
+        makeJob({ id: 'job-002', userId: 'user-001' }),
+      ];
       prismaContentJobFindMany.mockResolvedValue(jobs);
       prismaContentJobCount.mockResolvedValue(2);
 
@@ -482,7 +489,9 @@ describe('ContentJobsService', () => {
     it('throws ForbiddenException when user does not own the job', async () => {
       prismaContentJobFindUnique.mockResolvedValue(makeJob({ userId: 'user-999' }));
 
-      await expect(service.deleteJob('job-001', 'user-001')).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.deleteJob('job-001', 'user-001')).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
       expect(prismaContentJobDelete).not.toHaveBeenCalled();
     });
   });

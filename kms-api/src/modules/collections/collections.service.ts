@@ -44,12 +44,10 @@ export class CollectionsService {
     const collections = await this.collectionsRepository.findAll(userId);
 
     const fileCounts = await Promise.all(
-      collections.map((c) => this.collectionsRepository.getFileCount(c.id)),
+      collections.map(c => this.collectionsRepository.getFileCount(c.id)),
     );
 
-    return collections.map((collection, index) =>
-      this._toDto(collection, fileCounts[index]),
-    );
+    return collections.map((collection, index) => this._toDto(collection, fileCounts[index]));
   }
 
   /**
@@ -166,8 +164,8 @@ export class CollectionsService {
       });
 
       if (existingFiles.length !== dto.fileIds.length) {
-        const foundIds = new Set(existingFiles.map((f) => f.id));
-        const missingId = dto.fileIds.find((id) => !foundIds.has(id));
+        const foundIds = new Set(existingFiles.map(f => f.id));
+        const missingId = dto.fileIds.find(id => !foundIds.has(id));
         throw ErrorFactory.notFound('File', missingId);
       }
 

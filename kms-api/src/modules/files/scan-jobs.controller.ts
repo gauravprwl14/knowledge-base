@@ -1,11 +1,4 @@
-import {
-  Controller,
-  Patch,
-  Param,
-  Body,
-  HttpCode,
-  HttpStatus,
-} from '@nestjs/common';
+import { Controller, Patch, Param, Body, HttpCode, HttpStatus } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { ApiTags, ApiParam, ApiBody } from '@nestjs/swagger';
 import { Public } from '../../common/decorators/public.decorator';

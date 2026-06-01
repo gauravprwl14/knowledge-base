@@ -132,7 +132,9 @@ describe('TagsService', () => {
     it('throws AppError TAG0001 when tag is not owned by the user', async () => {
       mockTagsRepo.findByIdAndUserId.mockResolvedValue(null);
 
-      await expect(service.removeTagFromFile('file-1', 'tag-other', userId)).rejects.toThrow(AppError);
+      await expect(service.removeTagFromFile('file-1', 'tag-other', userId)).rejects.toThrow(
+        AppError,
+      );
       expect(mockTagsRepo.removeTagFromFile).not.toHaveBeenCalled();
     });
   });

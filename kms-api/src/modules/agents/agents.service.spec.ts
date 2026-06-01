@@ -37,13 +37,17 @@ describe('AgentsService', () => {
 
   describe('createRun', () => {
     it('POSTs to rag-service /runs and returns run data', async () => {
-      const mockRunData = { runId: 'run-abc', status: 'pending', createdAt: '2025-01-01T00:00:00Z' };
+      const mockRunData = {
+        runId: 'run-abc',
+        status: 'pending',
+        createdAt: '2025-01-01T00:00:00Z',
+      };
       global.fetch = jest.fn().mockResolvedValue({
         ok: true,
         json: jest.fn().mockResolvedValue(mockRunData),
       } as any);
 
-      const result = await service.createRun({ message: 'What is KMS?' }) as any;
+      const result = (await service.createRun({ message: 'What is KMS?' })) as any;
       expect(result).toMatchObject({ runId: 'run-abc' });
       expect(global.fetch).toHaveBeenCalledWith(
         expect.stringContaining('/runs'),
@@ -70,7 +74,7 @@ describe('AgentsService', () => {
         json: jest.fn().mockResolvedValue(runInfo),
       } as any);
 
-      const result = await service.getRun('run-abc') as any;
+      const result = (await service.getRun('run-abc')) as any;
       expect(result.status).toBe('completed');
     });
 
@@ -82,7 +86,9 @@ describe('AgentsService', () => {
 
   describe('cancelRun', () => {
     it('sends DELETE to rag-service for the run', async () => {
-      global.fetch = jest.fn().mockResolvedValue({ ok: true, json: jest.fn().mockResolvedValue({}) } as any);
+      global.fetch = jest
+        .fn()
+        .mockResolvedValue({ ok: true, json: jest.fn().mockResolvedValue({}) } as any);
       await expect(service.cancelRun('run-abc')).resolves.not.toThrow();
       const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
       expect(url).toContain('run-abc');

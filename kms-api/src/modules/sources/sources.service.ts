@@ -1,5 +1,6 @@
 'use strict';
 import { Injectable } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { google, Auth } from 'googleapis';
 import { KmsSource, KmsClearJob, SourceStatus, SourceType, ScanJobType } from '@prisma/client';
@@ -11,6 +12,44 @@ import { ErrorFactory } from '../../errors/types/error-factory';
 import { ERROR_CODES } from '../../errors/error-codes';
 import { Trace } from '../../telemetry/decorators/trace.decorator';
 import { DriveFolderDto, SourceResponseDto, UpdateSourceConfigDto } from './dto/sources.dto';
+
+// ---------------------------------------------------------------------------
+// FolderNode — in-memory tree node used by getFolderTree()
+// ---------------------------------------------------------------------------
+
+/**
+ * A single node in the virtual folder tree returned by GET /sources/:id/tree.
+ *
+ * Folder nodes carry a `children` array for recursive nesting.
+ * Non-folder file nodes appear as `fileCount` on their parent (flat expansion),
+ * not as standalone tree nodes, to keep the response payload manageable.
+ *
+ * Phase 1 limitation: only folder-level nodes are returned in the tree.
+ * Individual file nodes within a folder are not included; use the
+ * GET /files?sourceId=... endpoint to list files in a specific folder.
+ */
+export interface FolderNode {
+  /** Internal kms_files UUID */
+  id: string;
+  /** External Drive ID (used for parentFolderId matching) */
+  externalId: string;
+  /** Human-readable folder name */
+  name: string;
+  /** True when this row represents a folder entry */
+  isFolder: boolean;
+  /** True when this is a Google Workspace document (Docs, Sheets, Slides) */
+  isGAppsFile: boolean;
+  /** MIME type (application/vnd.google-apps.folder for folders) */
+  mimeType: string;
+  /** Optional link to view in Drive */
+  webViewLink?: string;
+  /** External Drive ID of the parent folder, or undefined if root */
+  parentFolderId?: string;
+  /** Direct folder sub-nodes */
+  children: FolderNode[];
+  /** Count of direct non-folder file children */
+  fileCount: number;
+}
 import { ScanJobPublisher } from '../../queue/publishers/scan-job.publisher';
 
 /**
@@ -43,7 +82,8 @@ export class SourcesService {
     this.oauth2Client = new google.auth.OAuth2(
       process.env.GOOGLE_CLIENT_ID,
       process.env.GOOGLE_CLIENT_SECRET,
-      process.env.GOOGLE_REDIRECT_URI ?? 'http://localhost:8000/api/v1/sources/google-drive/callback',
+      process.env.GOOGLE_REDIRECT_URI ??
+        'http://localhost:8000/api/v1/sources/google-drive/callback',
     );
   }
 
@@ -86,7 +126,7 @@ export class SourcesService {
   async listSources(userId: string): Promise<SourceResponseDto[]> {
     this.logger.info({ userId }, 'Listing sources for user');
     const sources = await this.sourceRepository.findByUserId(userId);
-    return sources.map((s) => this.toResponseDto(s));
+    return sources.map(s => this.toResponseDto(s));
   }
 
   /**
@@ -178,10 +218,7 @@ export class SourcesService {
       throw err;
     }
 
-    this.logger.info(
-      { sourceId: id, userId, scanJobId: scanJob.id, scanType },
-      'scan_job_queued',
-    );
+    this.logger.info({ sourceId: id, userId, scanJobId: scanJob.id, scanType }, 'scan_job_queued');
 
     return { jobId: scanJob.id, status: 'QUEUED' };
   }
@@ -234,8 +271,16 @@ export class SourcesService {
    */
   @Trace({ name: 'sources.handleGoogleCallback' })
   async handleGoogleCallback(code: string, userId: string): Promise<SourceResponseDto> {
-    if (!code) throw ErrorFactory.authentication(ERROR_CODES.AUT.OAUTH_FAILED.code, 'Missing authorization code');
-    if (!userId) throw ErrorFactory.authentication(ERROR_CODES.AUT.OAUTH_FAILED.code, 'Missing state (userId)');
+    if (!code)
+      throw ErrorFactory.authentication(
+        ERROR_CODES.AUT.OAUTH_FAILED.code,
+        'Missing authorization code',
+      );
+    if (!userId)
+      throw ErrorFactory.authentication(
+        ERROR_CODES.AUT.OAUTH_FAILED.code,
+        'Missing state (userId)',
+      );
 
     this.logger.info({ userId }, 'Handling Google Drive OAuth callback');
 
@@ -246,7 +291,10 @@ export class SourcesService {
       tokens = t;
     } catch (err: unknown) {
       this.logger.error({ err, userId }, 'Google token exchange failed');
-      throw ErrorFactory.authentication(ERROR_CODES.AUT.OAUTH_FAILED.code, 'Failed to exchange authorization code with Google');
+      throw ErrorFactory.authentication(
+        ERROR_CODES.AUT.OAUTH_FAILED.code,
+        'Failed to exchange authorization code with Google',
+      );
     }
 
     // Get Drive "About" info to use the user's email as displayName
@@ -362,7 +410,7 @@ export class SourcesService {
     );
 
     // Fire-and-forget — do NOT await; respond immediately with jobId
-    this.runClearJob(clearJob.id, id, userId).catch((err) => {
+    this.runClearJob(clearJob.id, id, userId).catch(err => {
       this.logger.error({ err, clearJobId: clearJob.id }, 'clear_job_failed');
     });
 
@@ -413,7 +461,7 @@ export class SourcesService {
 
         if (files.length === 0) break;
 
-        const fileIds = files.map((f) => f.id);
+        const fileIds = files.map(f => f.id);
 
         // Count chunks before deletion so we can report accurate numbers
         const chunkCount = await this.prisma.kmsChunk.count({
@@ -437,10 +485,7 @@ export class SourcesService {
           data: { filesCleared, chunksCleared, vectorsCleared },
         });
 
-        this.logger.info(
-          { jobId, sourceId, filesCleared, chunksCleared },
-          'clear_job_batch_done',
-        );
+        this.logger.info({ jobId, sourceId, filesCleared, chunksCleared }, 'clear_job_batch_done');
       }
 
       // Remove scan jobs for the source (not file-scoped, so not cascade-deleted)
@@ -491,23 +536,20 @@ export class SourcesService {
     const collection = process.env.QDRANT_COLLECTION ?? 'kms_chunks';
 
     try {
-      const response = await fetch(
-        `${qdrantUrl}/collections/${collection}/points/delete`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            filter: {
-              must: [
-                {
-                  key: 'file_id',
-                  match: { any: fileIds },
-                },
-              ],
-            },
-          }),
-        },
-      );
+      const response = await fetch(`${qdrantUrl}/collections/${collection}/points/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filter: {
+            must: [
+              {
+                key: 'file_id',
+                match: { any: fileIds },
+              },
+            ],
+          },
+        }),
+      });
 
       if (!response.ok) {
         this.logger.warn(
@@ -534,7 +576,9 @@ export class SourcesService {
     const source = await this.sourceRepository.findByIdAndUserId(sourceId, userId);
     if (!source) throw ErrorFactory.notFound('Source', sourceId);
     if (!source.encryptedTokens) throw ErrorFactory.notFound('Tokens', sourceId);
-    return JSON.parse(this.tokenEncryptionService.decrypt(source.encryptedTokens)) as Auth.Credentials;
+    return JSON.parse(
+      this.tokenEncryptionService.decrypt(source.encryptedTokens),
+    ) as Auth.Credentials;
   }
 
   /**
@@ -568,7 +612,11 @@ export class SourcesService {
    * @throws AppError(404) if source not found or belongs to a different user
    */
   @Trace({ name: 'sources.updateConfig' })
-  async updateConfig(userId: string, sourceId: string, dto: UpdateSourceConfigDto): Promise<SourceResponseDto> {
+  async updateConfig(
+    userId: string,
+    sourceId: string,
+    dto: UpdateSourceConfigDto,
+  ): Promise<SourceResponseDto> {
     this.logger.info({ userId, sourceId }, 'Updating source config');
 
     const source = await this.sourceRepository.findByIdAndUserId(sourceId, userId);
@@ -648,8 +696,8 @@ export class SourcesService {
     // call regardless of how many folders are returned.
     const hasChildrenMap: Record<string, boolean> = {};
     if (files.length > 0) {
-      const ids = files.map((f) => f.id!).filter(Boolean);
-      const parentsClause = ids.map((id) => `'${id}' in parents`).join(' or ');
+      const ids = files.map(f => f.id!).filter(Boolean);
+      const parentsClause = ids.map(id => `'${id}' in parents`).join(' or ');
       try {
         const childResponse = await drive.files.list({
           q: `mimeType='application/vnd.google-apps.folder' and (${parentsClause}) and trashed=false`,
@@ -664,11 +712,14 @@ export class SourcesService {
       } catch (err) {
         // Non-fatal: child-count fetch failed — default all to hasChildren=false.
         // The UI will still allow expanding (optimistic), it will just return 0 children.
-        this.logger.warn({ err, parentId }, 'Child-count batch query failed — defaulting childCount to 0');
+        this.logger.warn(
+          { err, parentId },
+          'Child-count batch query failed — defaulting childCount to 0',
+        );
       }
     }
 
-    const folders: DriveFolderDto[] = files.map((f) => ({
+    const folders: DriveFolderDto[] = files.map(f => ({
       id: f.id!,
       name: f.name!,
       path: parentId === 'root' ? f.name! : `${parentId}/${f.name}`,
@@ -738,6 +789,250 @@ export class SourcesService {
 
     this.logger.info({ userId, path, sourceId: source.id }, 'Local source registered');
     return this.toResponseDto(source);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Folder tree
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Builds a nested folder tree for all files belonging to a source.
+   *
+   * All kms_files rows for the source (including folder entries) are loaded
+   * in a single DB query and assembled into a tree in memory. This avoids
+   * N+1 queries and is practical for sources with up to ~50 k files.
+   *
+   * Root nodes are those whose `parentFolderId` is NULL or whose parent ID
+   * is not present in the result set (orphaned parents, e.g. Drive root).
+   *
+   * `fileCount` on each node reflects the number of **direct** non-folder
+   * children so the UI can display "3 files" without traversing the subtree.
+   *
+   * @param sourceId - Source UUID (ownership validated against userId)
+   * @param userId   - Authenticated user UUID
+   * @returns Object containing the root-level nodes of the folder tree
+   * @throws AppError(404) if the source is not found or belongs to another user
+   */
+  @Trace({ name: 'sources.getFolderTree' })
+  async getFolderTree(
+    sourceId: string,
+    userId: string,
+  ): Promise<{ tree: FolderNode[] }> {
+    this.logger.info({ sourceId, userId }, 'getFolderTree — start');
+
+    // Verify ownership before loading potentially large result sets
+    const source = await this.sourceRepository.findByIdAndUserId(sourceId, userId);
+    if (!source) {
+      throw ErrorFactory.notFound('Source', sourceId);
+    }
+
+    // Load all non-deleted files for the source in a single query
+    const rows = await this.prisma.kmsFile.findMany({
+      where: { sourceId, deletedAt: null },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        externalId: true,
+        name: true,
+        isFolder: true,
+        isGAppsFile: true,
+        mimeType: true,
+        webViewLink: true,
+        parentFolderId: true,
+      },
+    });
+
+    // Build a lookup set of all external IDs present in this source, so we
+    // can correctly identify root nodes (those whose parent is not in the set).
+    const externalIdSet = new Set(rows.map(r => r.externalId).filter(Boolean));
+
+    // Step 1: Create FolderNode stubs indexed by their external Drive ID.
+    // We index by externalId because parentFolderId references the Drive folder
+    // ID, not the internal kms_files UUID.
+    const nodeByExternalId = new Map<string, FolderNode>();
+
+    for (const row of rows) {
+      const node: FolderNode = {
+        id: row.id,
+        externalId: row.externalId ?? '',
+        name: row.name,
+        isFolder: row.isFolder,
+        isGAppsFile: row.isGAppsFile,
+        mimeType: row.mimeType,
+        webViewLink: row.webViewLink ?? undefined,
+        parentFolderId: row.parentFolderId ?? undefined,
+        children: [],
+        fileCount: 0,
+      };
+
+      if (row.externalId) {
+        nodeByExternalId.set(row.externalId, node);
+      }
+    }
+
+    // Step 2: Wire up parent → child relationships.
+    const roots: FolderNode[] = [];
+
+    for (const row of rows) {
+      const node = row.externalId ? nodeByExternalId.get(row.externalId) : undefined;
+      if (!node) continue; // rows without an externalId are skipped from tree
+
+      const parentExtId = row.parentFolderId;
+
+      if (!parentExtId || !externalIdSet.has(parentExtId)) {
+        // This node's parent is not in the result set — treat as root
+        roots.push(node);
+      } else {
+        const parentNode = nodeByExternalId.get(parentExtId);
+        if (parentNode) {
+          if (row.isFolder) {
+            // Folder children go into the children array for recursive rendering
+            parentNode.children.push(node);
+          } else {
+            // Non-folder files increment the direct file count on the parent
+            parentNode.fileCount += 1;
+          }
+        }
+      }
+    }
+
+    this.logger.info(
+      { sourceId, userId, totalRows: rows.length, rootNodes: roots.length },
+      'getFolderTree — done',
+    );
+
+    return { tree: roots };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Scheduled: OAuth token auto-refresh
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Cron job that runs every 45 minutes and proactively refreshes Google Drive
+   * OAuth access tokens that are within 5 minutes of expiry.
+   *
+   * Rationale: Drive API calls fail with 401 if the access token has expired.
+   * Refreshing ahead of time (5-minute buffer) ensures the scan-worker never
+   * encounters a stale token mid-run, even on slow or retried scans.
+   *
+   * Algorithm:
+   * 1. Query all GOOGLE_DRIVE sources that are CONNECTED or IDLE and not deleted.
+   * 2. Decrypt each source's tokens.
+   * 3. If `expiry_date` is missing (refresh_token-only credential) or the token
+   *    expires in less than 5 minutes, call the Google token refresh endpoint.
+   * 4. Persist the new encrypted tokens.
+   *
+   * Errors for individual sources are caught and logged so one bad source
+   * cannot block all others. The cron job itself never throws.
+   *
+   * @returns Void. Results are reported via structured log events.
+   */
+  @Cron('0 */45 * * * *')
+  async refreshExpiringGoogleDriveTokens(): Promise<void> {
+    // Constant: how many ms ahead of expiry we consider the token "about to expire"
+    const REFRESH_BUFFER_MS = 5 * 60 * 1000; // 5 minutes in milliseconds
+
+    this.logger.info({}, 'oauth_token_refresh_cron_start');
+
+    // Step 1: Find all active Google Drive sources
+    let sources: KmsSource[];
+    try {
+      // KmsSource does not have a deletedAt column — status=DISCONNECTED is used
+      // as the soft-delete signal. Active sources are CONNECTED or IDLE.
+      sources = await this.prisma.kmsSource.findMany({
+        where: {
+          type: SourceType.GOOGLE_DRIVE,
+          status: { in: [SourceStatus.CONNECTED, SourceStatus.IDLE] },
+        },
+      });
+    } catch (err) {
+      this.logger.error(
+        { error: String(err) },
+        'oauth_token_refresh_cron_db_query_failed',
+      );
+      return;
+    }
+
+    if (sources.length === 0) {
+      this.logger.info({}, 'oauth_token_refresh_cron_no_sources');
+      return;
+    }
+
+    this.logger.info({ count: sources.length }, 'oauth_token_refresh_cron_checking_sources');
+
+    let refreshed = 0;
+    let skipped = 0;
+    let failed = 0;
+
+    for (const source of sources) {
+      // Skip sources that have no tokens (e.g. freshly disconnected)
+      if (!source.encryptedTokens) {
+        skipped += 1;
+        continue;
+      }
+
+      try {
+        // Step 2: Decrypt the stored tokens
+        const decrypted = this.tokenEncryptionService.decrypt(source.encryptedTokens);
+        const tokens = JSON.parse(decrypted) as Auth.Credentials;
+
+        // Step 3: Determine whether a refresh is needed.
+        // `expiry_date` is the Unix timestamp (ms) at which the access token expires.
+        // If it is absent (some refresh_token-only flows), refresh unconditionally.
+        const expiryDate = tokens.expiry_date;
+        const needsRefresh =
+          !expiryDate || expiryDate - Date.now() < REFRESH_BUFFER_MS;
+
+        if (!needsRefresh) {
+          skipped += 1;
+          continue;
+        }
+
+        // Skip if there is no refresh_token — cannot refresh without it.
+        if (!tokens.refresh_token) {
+          this.logger.warn(
+            { sourceId: source.id, userId: source.userId },
+            'oauth_token_refresh_skipped_no_refresh_token',
+          );
+          skipped += 1;
+          continue;
+        }
+
+        // Step 4: Call the Google token endpoint to get a new access_token
+        const authClient = new google.auth.OAuth2(
+          process.env.GOOGLE_CLIENT_ID,
+          process.env.GOOGLE_CLIENT_SECRET,
+          process.env.GOOGLE_REDIRECT_URI,
+        );
+        authClient.setCredentials(tokens);
+        const { credentials: newCredentials } = await authClient.refreshAccessToken();
+
+        // Step 5: Encrypt and persist the refreshed credentials
+        const newEncrypted = this.tokenEncryptionService.encrypt(
+          JSON.stringify(newCredentials),
+        );
+        await this.sourceRepository.update({ id: source.id }, { encryptedTokens: newEncrypted });
+
+        this.logger.info(
+          { sourceId: source.id, userId: source.userId },
+          'oauth_token_refreshed_ok',
+        );
+        refreshed += 1;
+      } catch (err) {
+        // Catch per-source errors so one bad source doesn't abort the rest
+        this.logger.error(
+          { sourceId: source.id, userId: source.userId, error: String(err) },
+          'oauth_token_refresh_failed',
+        );
+        failed += 1;
+      }
+    }
+
+    this.logger.info(
+      { total: sources.length, refreshed, skipped, failed },
+      'oauth_token_refresh_cron_done',
+    );
   }
 
   /**

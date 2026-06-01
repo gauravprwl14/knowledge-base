@@ -67,8 +67,7 @@ export class ContentConfigService {
   ) {
     // Derive a stable 256-bit key from the environment secret.
     // The salt 'kms-salt' matches TokenEncryptionService for consistency.
-    const secret =
-      process.env.API_KEY_ENCRYPTION_SECRET || 'dev-secret-32-bytes-exactly!!!!!!';
+    const secret = process.env.API_KEY_ENCRYPTION_SECRET || 'dev-secret-32-bytes-exactly!!!!!!';
     this.encryptionKey = crypto.scryptSync(secret, 'kms-salt', 32);
   }
 
@@ -90,10 +89,7 @@ export class ContentConfigService {
   private encryptApiKey(plaintext: string): string {
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv('aes-256-gcm', this.encryptionKey, iv);
-    const encrypted = Buffer.concat([
-      cipher.update(plaintext, 'utf8'),
-      cipher.final(),
-    ]);
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
     const tag = cipher.getAuthTag();
     return Buffer.concat([iv, tag, encrypted]).toString('base64');
   }
@@ -107,9 +103,7 @@ export class ContentConfigService {
    * @param platformConfig - The raw config object from the DTO.
    * @throws {AppError} KBCNT0006 if any entry is structurally invalid.
    */
-  private validatePlatformConfig(
-    platformConfig: Record<string, PlatformConfigEntry>,
-  ): void {
+  private validatePlatformConfig(platformConfig: Record<string, PlatformConfigEntry>): void {
     for (const [platform, entry] of Object.entries(platformConfig)) {
       // `enabled` is mandatory and must be a boolean
       if (typeof entry.enabled !== 'boolean') {
@@ -122,10 +116,7 @@ export class ContentConfigService {
 
       // `formats` must be an array of strings if present
       if (entry.formats !== undefined) {
-        if (
-          !Array.isArray(entry.formats) ||
-          entry.formats.some((f) => typeof f !== 'string')
-        ) {
+        if (!Array.isArray(entry.formats) || entry.formats.some(f => typeof f !== 'string')) {
           throw new AppError({
             code: ERROR_CODES.CNT.INVALID_PLATFORM_CONFIG.code,
             message: `Platform '${platform}': 'formats' must be an array of strings`,
@@ -151,10 +142,7 @@ export class ContentConfigService {
       }
 
       // `autoGenerate` must be a boolean if present
-      if (
-        entry.autoGenerate !== undefined &&
-        typeof entry.autoGenerate !== 'boolean'
-      ) {
+      if (entry.autoGenerate !== undefined && typeof entry.autoGenerate !== 'boolean') {
         throw new AppError({
           code: ERROR_CODES.CNT.INVALID_PLATFORM_CONFIG.code,
           message: `Platform '${platform}': 'autoGenerate' must be a boolean`,
@@ -213,10 +201,7 @@ export class ContentConfigService {
    * @throws {AppError} KBCNT0006 when `platformConfig` contains invalid entries.
    */
   @Trace({ name: 'content-config.updateConfig' })
-  async updateConfig(
-    userId: string,
-    dto: UpdateContentConfigDto,
-  ): Promise<ContentConfiguration> {
+  async updateConfig(userId: string, dto: UpdateContentConfigDto): Promise<ContentConfiguration> {
     this.logger.info({ userId }, 'content-config: updateConfig');
 
     // Validate platform config structure before touching the DB
@@ -287,10 +272,7 @@ export class ContentConfigService {
    * @throws {AppError} KBCNT0007 when profileText is shorter than 100 characters.
    */
   @Trace({ name: 'content-config.upsertVoiceProfile' })
-  async upsertVoiceProfile(
-    userId: string,
-    profileText: string,
-  ): Promise<CreatorVoiceProfile> {
+  async upsertVoiceProfile(userId: string, profileText: string): Promise<CreatorVoiceProfile> {
     this.logger.info(
       { userId, profileTextLength: profileText.length },
       'content-config: upsertVoiceProfile',
@@ -300,7 +282,8 @@ export class ContentConfigService {
     if (profileText.length < MIN_VOICE_PROFILE_LENGTH) {
       throw new AppError({
         code: ERROR_CODES.CNT.VOICE_PROFILE_NOT_SET.code,
-        message: `Voice profile text must be at least ${MIN_VOICE_PROFILE_LENGTH} characters. ` +
+        message:
+          `Voice profile text must be at least ${MIN_VOICE_PROFILE_LENGTH} characters. ` +
           `Include details about your writing style, tone, target audience, and example phrases.`,
         statusCode: ERROR_CODES.CNT.VOICE_PROFILE_NOT_SET.httpStatus,
       });

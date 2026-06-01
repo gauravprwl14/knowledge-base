@@ -48,7 +48,7 @@ export class TagsService {
   async listTags(userId: string): Promise<TagResponse[]> {
     const tags: TagWithCount[] = await this.tagsRepo.findByUserId(userId);
     // Flatten _count.fileTags into a top-level fileCount for cleaner API responses
-    return tags.map((t) => ({ ...t, fileCount: t._count.fileTags }));
+    return tags.map(t => ({ ...t, fileCount: t._count.fileTags }));
   }
 
   // ---------------------------------------------------------------------------
@@ -78,8 +78,7 @@ export class TagsService {
     }
 
     // Normalise colour — validate hex format, fall back to default
-    const finalColor =
-      color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#6366f1';
+    const finalColor = color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#6366f1';
 
     try {
       const tag = await this.tagsRepo.create(userId, name, finalColor);

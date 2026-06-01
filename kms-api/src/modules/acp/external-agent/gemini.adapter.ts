@@ -268,10 +268,7 @@ export class GeminiAdapter implements IExternalAgentAdapter {
 
     try {
       while (true) {
-        const { done, value } = await Promise.race([
-          reader.read(),
-          streamDeadline,
-        ]);
+        const { done, value } = await Promise.race([reader.read(), streamDeadline]);
 
         if (done) {
           yield { type: 'done', data: { reason: 'stream_closed' } };
@@ -421,10 +418,7 @@ export class GeminiAdapter implements IExternalAgentAdapter {
    * @param agentSessionId - Used for log context on parse failures.
    * @returns `{ event }` when a mappable event is parsed, `null` to skip the line.
    */
-  private parseSSELine(
-    line: string,
-    agentSessionId: string,
-  ): { event: ExternalAgentEvent } | null {
+  private parseSSELine(line: string, agentSessionId: string): { event: ExternalAgentEvent } | null {
     if (!line.startsWith('data: ')) return null;
     const raw = line.slice(6).trim();
     if (!raw || raw === '[DONE]') {

@@ -38,8 +38,7 @@ export class SearchService {
     logger: AppLogger,
   ) {
     this.logger = logger.child({ context: SearchService.name });
-    this.searchApiBaseUrl =
-      this.config.get<string>('SEARCH_API_URL') ?? 'http://localhost:8001';
+    this.searchApiBaseUrl = this.config.get<string>('SEARCH_API_URL') ?? 'http://localhost:8001';
   }
 
   /**

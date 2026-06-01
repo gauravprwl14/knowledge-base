@@ -16,7 +16,11 @@ export class UserProfileResponseDto {
   @ApiPropertyOptional({ description: 'Last name', example: 'Doe' })
   lastName: string | null;
 
-  @ApiProperty({ description: 'User role', enum: ['ADMIN', 'USER', 'SERVICE_ACCOUNT'], example: 'USER' })
+  @ApiProperty({
+    description: 'User role',
+    enum: ['ADMIN', 'USER', 'SERVICE_ACCOUNT'],
+    example: 'USER',
+  })
   role: string;
 
   @ApiProperty({ description: 'Whether the email has been verified', example: true })

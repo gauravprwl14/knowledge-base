@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  OnModuleInit,
-  OnModuleDestroy,
-  Logger,
-} from '@nestjs/common';
+import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { PrismaClient, Prisma } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { ConfigService } from '@nestjs/config';
@@ -63,14 +58,14 @@ export class PrismaService
    * Sets up Prisma event listeners for logging
    */
   private setupEventListeners(isDevelopment: boolean, logLevel: string): void {
-    this.$on('error', (event) => {
+    this.$on('error', event => {
       this.logger.error(`Database error: ${event.message}`, {
         target: event.target,
         timestamp: event.timestamp,
       });
     });
 
-    this.$on('warn', (event) => {
+    this.$on('warn', event => {
       this.logger.warn(`Database warning: ${event.message}`, {
         target: event.target,
         timestamp: event.timestamp,
@@ -78,7 +73,7 @@ export class PrismaService
     });
 
     if (isDevelopment && logLevel === 'debug') {
-      this.$on('query', (event) => {
+      this.$on('query', event => {
         this.logger.debug(`Query: ${event.query}`, {
           params: event.params,
           duration: `${event.duration}ms`,
@@ -181,8 +176,8 @@ export class PrismaService
 
     const tables = tablenames
       .map(({ tablename }) => tablename)
-      .filter((name) => name !== '_prisma_migrations')
-      .map((name) => `"public"."${name}"`)
+      .filter(name => name !== '_prisma_migrations')
+      .map(name => `"public"."${name}"`)
       .join(', ');
 
     if (tables.length > 0) {

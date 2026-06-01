@@ -208,7 +208,10 @@ describe('ContentController', () => {
     });
 
     it('returns the created job from the service', async () => {
-      const dto: CreateContentJobDto = { sourceType: ContentSourceType.URL, sourceUrl: 'https://example.com' };
+      const dto: CreateContentJobDto = {
+        sourceType: ContentSourceType.URL,
+        sourceUrl: 'https://example.com',
+      };
       const job = makeJob({ id: 'new-job', status: ContentJobStatus.QUEUED });
       jobsService.createJob.mockResolvedValue(job);
 
@@ -219,7 +222,10 @@ describe('ContentController', () => {
     });
 
     it('propagates AppError from service without wrapping', async () => {
-      const dto: CreateContentJobDto = { sourceType: ContentSourceType.YOUTUBE, sourceUrl: 'https://yt.com/v=x' };
+      const dto: CreateContentJobDto = {
+        sourceType: ContentSourceType.YOUTUBE,
+        sourceUrl: 'https://yt.com/v=x',
+      };
       const error = new AppError({ code: ERROR_CODES.CNT.QUEUE_PUBLISH_FAILED.code });
       jobsService.createJob.mockRejectedValue(error);
 
@@ -245,7 +251,11 @@ describe('ContentController', () => {
     });
 
     it('returns paginated list from the service', async () => {
-      const page = { items: [makeJob(), makeJob({ id: 'job-bbb' })], total: 2, nextCursor: 'abc123' };
+      const page = {
+        items: [makeJob(), makeJob({ id: 'job-bbb' })],
+        total: 2,
+        nextCursor: 'abc123',
+      };
       jobsService.listJobs.mockResolvedValue(page);
 
       const result = await controller.listJobs({} as any, makeReq());
@@ -283,11 +293,15 @@ describe('ContentController', () => {
     it('propagates ForbiddenException from service for IDOR', async () => {
       jobsService.getJob.mockRejectedValue(new ForbiddenException('Forbidden'));
 
-      await expect(controller.getJob('job-aaa', makeReq('other-user'))).rejects.toThrow(ForbiddenException);
+      await expect(controller.getJob('job-aaa', makeReq('other-user'))).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
     it('propagates AppError (404) from service when job missing', async () => {
-      jobsService.getJob.mockRejectedValue(new AppError({ code: ERROR_CODES.CNT.JOB_NOT_FOUND.code }));
+      jobsService.getJob.mockRejectedValue(
+        new AppError({ code: ERROR_CODES.CNT.JOB_NOT_FOUND.code }),
+      );
 
       await expect(controller.getJob('nonexistent', makeReq())).rejects.toThrow(AppError);
     });
@@ -317,7 +331,9 @@ describe('ContentController', () => {
     it('propagates ForbiddenException for cross-user deletion', async () => {
       jobsService.deleteJob.mockRejectedValue(new ForbiddenException('Forbidden'));
 
-      await expect(controller.deleteJob('job-aaa', makeReq('evil-user'))).rejects.toThrow(ForbiddenException);
+      await expect(controller.deleteJob('job-aaa', makeReq('evil-user'))).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 
@@ -338,7 +354,9 @@ describe('ContentController', () => {
     it('returns 403 for another users job (IDOR)', async () => {
       piecesService.getPiecesForJob.mockRejectedValue(new ForbiddenException('Forbidden'));
 
-      await expect(controller.listPieces('job-aaa', makeReq('evil-user'))).rejects.toThrow(ForbiddenException);
+      await expect(controller.listPieces('job-aaa', makeReq('evil-user'))).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 
@@ -365,9 +383,9 @@ describe('ContentController', () => {
         new ConflictException('Version conflict: expected version 2, got 1'),
       );
 
-      await expect(
-        controller.updatePiece('job-aaa', 'piece-bbb', dto, makeReq()),
-      ).rejects.toThrow(ConflictException);
+      await expect(controller.updatePiece('job-aaa', 'piece-bbb', dto, makeReq())).rejects.toThrow(
+        ConflictException,
+      );
     });
 
     it('propagates ForbiddenException for cross-user access', async () => {
@@ -391,7 +409,11 @@ describe('ContentController', () => {
 
       await controller.setActiveVariation('job-aaa', 'piece-bbb', makeReq());
 
-      expect(piecesService.setActiveVariation).toHaveBeenCalledWith('piece-bbb', 'job-aaa', 'user-111');
+      expect(piecesService.setActiveVariation).toHaveBeenCalledWith(
+        'piece-bbb',
+        'job-aaa',
+        'user-111',
+      );
     });
 
     it('returns 200 with updated pieces list', async () => {
@@ -418,7 +440,10 @@ describe('ContentController', () => {
       const result = await controller.generateVariation('job-aaa', 'linkedin', dto, makeReq());
 
       expect(piecesService.generateVariation).toHaveBeenCalledWith(
-        'job-aaa', 'linkedin', dto, 'user-111',
+        'job-aaa',
+        'linkedin',
+        dto,
+        'user-111',
       );
       expect(result).toEqual({ accepted: true });
     });
@@ -445,7 +470,10 @@ describe('ContentController', () => {
       const result = await controller.retryPlatform('job-aaa', 'linkedin', makeReq());
 
       expect(piecesService.generateVariation).toHaveBeenCalledWith(
-        'job-aaa', 'linkedin', {}, 'user-111',
+        'job-aaa',
+        'linkedin',
+        {},
+        'user-111',
       );
       expect(result).toEqual({ accepted: true });
     });
@@ -524,12 +552,20 @@ describe('ContentController', () => {
 
       await controller.sendChatMessage('job-aaa', dto, makeReq(), mockRes as any);
 
-      expect(chatService.streamChat).toHaveBeenCalledWith('job-aaa', null, 'Improve this post', 'user-111');
+      expect(chatService.streamChat).toHaveBeenCalledWith(
+        'job-aaa',
+        null,
+        'Improve this post',
+        'user-111',
+      );
       // SSE headers must be written before any body
-      expect(mockRes.raw.writeHead).toHaveBeenCalledWith(200, expect.objectContaining({
-        'Content-Type': 'text/event-stream',
-        'X-Accel-Buffering': 'no',
-      }));
+      expect(mockRes.raw.writeHead).toHaveBeenCalledWith(
+        200,
+        expect.objectContaining({
+          'Content-Type': 'text/event-stream',
+          'X-Accel-Buffering': 'no',
+        }),
+      );
       // Each chunk must be framed as "data: <text>\n\n"
       expect(writes).toContain('data: Hello\n\n');
       expect(writes).toContain('data: [DONE]\n\n');
@@ -560,7 +596,7 @@ describe('ContentController', () => {
 
       expect(writes).toContain('data: partial\n\n');
       // Error frame must be present
-      expect(writes.some((w) => w.startsWith('data: [ERROR]'))).toBe(true);
+      expect(writes.some(w => w.startsWith('data: [ERROR]'))).toBe(true);
       expect(mockRes.raw.end).toHaveBeenCalled();
     });
   });
@@ -591,11 +627,19 @@ describe('ContentController', () => {
       await controller.sendPieceChatMessage('job-aaa', 'piece-bbb', dto, makeReq(), mockRes as any);
 
       // Service must be called with the correct pieceId
-      expect(chatService.streamChat).toHaveBeenCalledWith('job-aaa', 'piece-bbb', 'Shorten this', 'user-111');
+      expect(chatService.streamChat).toHaveBeenCalledWith(
+        'job-aaa',
+        'piece-bbb',
+        'Shorten this',
+        'user-111',
+      );
       // SSE headers must include text/event-stream
-      expect(mockRes.raw.writeHead).toHaveBeenCalledWith(200, expect.objectContaining({
-        'Content-Type': 'text/event-stream',
-      }));
+      expect(mockRes.raw.writeHead).toHaveBeenCalledWith(
+        200,
+        expect.objectContaining({
+          'Content-Type': 'text/event-stream',
+        }),
+      );
       expect(writes).toContain('data: chunk\n\n');
       expect(writes).toContain('data: [DONE]\n\n');
       expect(mockRes.raw.end).toHaveBeenCalled();
@@ -621,7 +665,7 @@ describe('ContentController', () => {
       const config = makeConfig({ voiceMode: 'interactive' });
       configService.getConfig.mockResolvedValue(config);
 
-      const result = await controller.getConfig(makeReq()) as any;
+      const result = (await controller.getConfig(makeReq())) as any;
 
       expect(result.voiceMode).toBe('interactive');
       expect(result.platformConfig).toBeDefined();
@@ -711,7 +755,10 @@ describe('ContentController', () => {
   describe('SSE: GET /jobs/:id/status — streamJobStatus (basic)', () => {
     it('emits a MessageEvent with status and stepsJson on first tick', async () => {
       // Return a DONE job so the stream completes quickly in tests
-      const doneJob = makeJob({ status: ContentJobStatus.DONE, stepsJson: { 'yt-ingest': 'done' } });
+      const doneJob = makeJob({
+        status: ContentJobStatus.DONE,
+        stepsJson: { 'yt-ingest': 'done' },
+      });
       jobsService.getJob.mockResolvedValue(doneJob);
 
       const observable = controller.streamJobStatus('job-aaa', makeReq());

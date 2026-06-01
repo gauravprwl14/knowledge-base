@@ -1,12 +1,4 @@
-import {
-  IsEnum,
-  IsOptional,
-  IsUrl,
-  IsUUID,
-  IsArray,
-  IsString,
-  ValidateIf,
-} from 'class-validator';
+import { IsEnum, IsOptional, IsUrl, IsUUID, IsArray, IsString, ValidateIf } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ContentSourceType } from '@prisma/client';
 
@@ -40,7 +32,10 @@ export class CreateContentJobDto {
   })
   @IsOptional()
   // sourceUrl is required when sourceType is YOUTUBE or URL
-  @ValidateIf((o: CreateContentJobDto) => o.sourceType === ContentSourceType.YOUTUBE || o.sourceType === ContentSourceType.URL)
+  @ValidateIf(
+    (o: CreateContentJobDto) =>
+      o.sourceType === ContentSourceType.YOUTUBE || o.sourceType === ContentSourceType.URL,
+  )
   @IsUrl({}, { message: 'sourceUrl must be a valid URL' })
   sourceUrl?: string;
 

@@ -343,7 +343,11 @@ describe('TagsController', () => {
 
       const result = await controller.bulkTagFiles(dto, makeReq());
 
-      expect(mockTagsService.bulkTagFiles).toHaveBeenCalledWith([FILE_ID, FILE_ID_2], TAG_ID, USER_ID);
+      expect(mockTagsService.bulkTagFiles).toHaveBeenCalledWith(
+        [FILE_ID, FILE_ID_2],
+        TAG_ID,
+        USER_ID,
+      );
       expect(result).toEqual({ tagged: 2 });
     });
 

@@ -164,7 +164,7 @@ export class GraphService {
       limit: neo4jInt(safeLimit),
     });
 
-    const entities = records.map((r) => this.mapEntityRecord(r));
+    const entities = records.map(r => this.mapEntityRecord(r));
 
     this.logger.info(
       { event: 'graph.getEntities.ok', userId, count: entities.length },
@@ -232,7 +232,7 @@ export class GraphService {
       { userId, entityId },
     );
 
-    const relatedFiles = fileRecords.map((r) => this.mapFileRef(r));
+    const relatedFiles = fileRecords.map(r => this.mapFileRef(r));
 
     // --- Step 3: get co-occurring entities ---
     // Co-occurring = entities that share at least one file with the focal entity.
@@ -252,7 +252,7 @@ export class GraphService {
       { userId, entityId },
     );
 
-    const coOccurring = coRecords.map((r) => {
+    const coOccurring = coRecords.map(r => {
       const node = r.get('co');
       const props = node.properties as Record<string, unknown>;
       const degreeRaw = r.get('degree');
@@ -296,11 +296,7 @@ export class GraphService {
    * @returns GraphNeighbors DTO with the file name and its entities.
    */
   @Trace({ name: 'graph.getFileNeighbors' })
-  async getFileNeighbors(
-    userId: string,
-    fileId: string,
-    depth?: number,
-  ): Promise<GraphNeighbors> {
+  async getFileNeighbors(userId: string, fileId: string, depth?: number): Promise<GraphNeighbors> {
     // `depth` is accepted for API compatibility but the current implementation
     // always returns depth-1 neighbours (direct entity mentions).
     // Future: use variable-length path `[:MENTIONS*1..$depth]` for deeper traversal.
@@ -461,5 +457,7 @@ function neo4jInt(n: number): unknown {
   // we re-use the same singleton import via the module-level `neo4j` default.
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const neo4j = require('neo4j-driver') as typeof import('neo4j-driver');
-  return neo4j.default ? neo4j.default.int(n) : (neo4j as unknown as { int(n: number): unknown }).int(n);
+  return neo4j.default
+    ? neo4j.default.int(n)
+    : (neo4j as unknown as { int(n: number): unknown }).int(n);
 }

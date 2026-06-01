@@ -99,10 +99,23 @@ describe('FilesService.getTranscription()', () => {
         { provide: FileRepository, useValue: mockFileRepo },
         { provide: AppLogger, useValue: mockLogger },
         { provide: PrismaService, useValue: mockPrisma },
-        { provide: EmbedJobPublisher, useValue: { publishEmbedJob: jest.fn().mockResolvedValue(undefined) } },
+        {
+          provide: EmbedJobPublisher,
+          useValue: { publishEmbedJob: jest.fn().mockResolvedValue(undefined) },
+        },
         { provide: ScanJobRepository, useValue: mockScanJobRepo },
-        { provide: ScanJobPublisher, useValue: { publishScanJob: jest.fn().mockResolvedValue(undefined) } },
-        { provide: MinioService, useValue: { getPresignedUrl: jest.fn().mockResolvedValue('http://minio/url'), getTranscriptText: jest.fn().mockResolvedValue(''), uploadTranscript: jest.fn().mockResolvedValue('object-key') } },
+        {
+          provide: ScanJobPublisher,
+          useValue: { publishScanJob: jest.fn().mockResolvedValue(undefined) },
+        },
+        {
+          provide: MinioService,
+          useValue: {
+            getPresignedUrl: jest.fn().mockResolvedValue('http://minio/url'),
+            getTranscriptText: jest.fn().mockResolvedValue(''),
+            uploadTranscript: jest.fn().mockResolvedValue('object-key'),
+          },
+        },
       ],
     }).compile();
 
@@ -135,7 +148,7 @@ describe('FilesService.getTranscription()', () => {
   it('returns PENDING job status when transcription is queued', async () => {
     prismaVoiceJobFindFirst.mockResolvedValue(makeVoiceJob({ status: 'PENDING' }));
 
-    const result = await service.getTranscription('user-001', 'file-001') as any;
+    const result = (await service.getTranscription('user-001', 'file-001')) as any;
 
     expect(result).not.toBeNull();
     expect(result.status).toBe('PENDING');
@@ -157,7 +170,7 @@ describe('FilesService.getTranscription()', () => {
       }),
     );
 
-    const result = await service.getTranscription('user-001', 'file-001') as any;
+    const result = (await service.getTranscription('user-001', 'file-001')) as any;
 
     expect(result.status).toBe('COMPLETED');
     expect(result.language).toBe('en');
@@ -178,7 +191,7 @@ describe('FilesService.getTranscription()', () => {
       makeVoiceJob({ status: 'FAILED', errorMsg: 'Audio file is corrupt' }),
     );
 
-    const result = await service.getTranscription('user-001', 'file-001') as any;
+    const result = (await service.getTranscription('user-001', 'file-001')) as any;
 
     expect(result.status).toBe('FAILED');
     expect(result.errorMsg).toBe('Audio file is corrupt');
@@ -204,7 +217,7 @@ describe('FilesService.getTranscription()', () => {
   it('preserves null for optional fields when job is still PENDING', async () => {
     prismaVoiceJobFindFirst.mockResolvedValue(makeVoiceJob({ status: 'PENDING' }));
 
-    const result = await service.getTranscription('user-001', 'file-001') as any;
+    const result = (await service.getTranscription('user-001', 'file-001')) as any;
 
     expect(result.language).toBeNull();
     expect(result.durationSeconds).toBeNull();
@@ -220,7 +233,7 @@ describe('FilesService.getTranscription()', () => {
   it('includes createdAt and updatedAt in the response', async () => {
     prismaVoiceJobFindFirst.mockResolvedValue(makeVoiceJob({ status: 'PENDING' }));
 
-    const result = await service.getTranscription('user-001', 'file-001') as any;
+    const result = (await service.getTranscription('user-001', 'file-001')) as any;
 
     expect(result.createdAt).toEqual(new Date('2026-03-22T00:00:00Z'));
     expect(result.updatedAt).toEqual(new Date('2026-03-22T00:00:00Z'));

@@ -107,7 +107,11 @@ describe('FilesService.deleteFile()', () => {
         },
         {
           provide: MinioService,
-          useValue: { getPresignedUrl: jest.fn().mockResolvedValue('http://minio/url'), getTranscriptText: jest.fn().mockResolvedValue(''), uploadTranscript: jest.fn().mockResolvedValue('object-key') },
+          useValue: {
+            getPresignedUrl: jest.fn().mockResolvedValue('http://minio/url'),
+            getTranscriptText: jest.fn().mockResolvedValue(''),
+            uploadTranscript: jest.fn().mockResolvedValue('object-key'),
+          },
         },
       ],
     }).compile();

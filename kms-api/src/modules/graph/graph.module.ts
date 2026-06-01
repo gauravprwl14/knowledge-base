@@ -44,10 +44,7 @@ import { AuthModule } from '../auth/auth.module';
     AuthModule,
   ],
   controllers: [GraphController],
-  providers: [
-    GraphService,
-    Neo4jService,
-  ],
+  providers: [GraphService, Neo4jService],
   // Export Neo4jService in case another module (e.g. AdminModule) needs
   // to run raw graph queries in the future.
   exports: [Neo4jService, GraphService],

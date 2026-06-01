@@ -64,9 +64,11 @@ const VALID_REGISTER_DTO = {
 // Module setup helper
 // ---------------------------------------------------------------------------
 
-async function buildModule(overrides: {
-  userRepository?: Partial<jest.Mocked<UserRepository>>;
-} = {}) {
+async function buildModule(
+  overrides: {
+    userRepository?: Partial<jest.Mocked<UserRepository>>;
+  } = {},
+) {
   const defaultUserRepository: Partial<jest.Mocked<UserRepository>> = {
     findByEmail: jest.fn(),
     findUnique: jest.fn(),

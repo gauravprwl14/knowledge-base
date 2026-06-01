@@ -11,13 +11,7 @@ import {
   Sse,
   MessageEvent,
 } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
-  ApiParam,
-} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
 import { Observable } from 'rxjs';
 import { AgentsService, CreateRunDto } from './agents.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';

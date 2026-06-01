@@ -226,7 +226,11 @@ describe('AcpService', () => {
       toolRegistryKmsSearch.mockResolvedValue(makeSearchResponse());
       // anthropicStreamAnswer uses the beforeEach default (calls emitter.emitDone)
 
-      const observable = service.runPrompt('sess-001', makePromptDto('What is BGE-M3?'), 'user-001');
+      const observable = service.runPrompt(
+        'sess-001',
+        makePromptDto('What is BGE-M3?'),
+        'user-001',
+      );
 
       // Drain the observable to let the async pipeline execute
       await firstValueFrom(observable.pipe(toArray()));

@@ -22,7 +22,7 @@ import {
   ApiResponse,
   ApiBody,
 } from '@nestjs/swagger';
-import { FilesService, DuplicateGroup } from './files.service';
+import { FilesService, DuplicateGroup, FileStatsDto } from './files.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ListFilesQueryDto, EMBEDDING_STATUS_TO_FILE_STATUS } from './dto/list-files-query.dto';
 import { ListFilesResponseDto } from './dto/list-files-response.dto';
@@ -118,10 +118,7 @@ export class FilesController {
   @ApiResponse({ status: 200, description: 'Files moved' })
   @ApiResponse({ status: 400, description: 'Validation error' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async bulkMoveFiles(
-    @Body() dto: BulkMoveDto,
-    @Request() req: any,
-  ): Promise<{ moved: number }> {
+  async bulkMoveFiles(@Body() dto: BulkMoveDto, @Request() req: any): Promise<{ moved: number }> {
     return this.filesService.bulkMoveFiles(dto.fileIds, dto.collectionId, req.user.id);
   }
 
@@ -139,7 +136,11 @@ export class FilesController {
   @Post('bulk-re-embed')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Bulk re-queue files for re-embedding (max 100)' })
-  @ApiResponse({ status: 200, description: 'Files queued for re-embedding', type: BulkReEmbedResponseDto })
+  @ApiResponse({
+    status: 200,
+    description: 'Files queued for re-embedding',
+    type: BulkReEmbedResponseDto,
+  })
   @ApiResponse({ status: 400, description: 'Validation error' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 422, description: 'Exceeds 100-file limit' })
@@ -147,7 +148,8 @@ export class FilesController {
     @Body() dto: BulkReEmbedDto,
     @Request() req: any,
   ): Promise<BulkReEmbedResponseDto> {
-    return this.filesService.bulkReEmbed(dto.ids, req.user.id);
+    // Pass folderExternalId when present — service will use Mode B (folder expansion)
+    return this.filesService.bulkReEmbed(dto.ids ?? [], req.user.id, dto.folderExternalId);
   }
 
   // ---------------------------------------------------------------------------
@@ -166,7 +168,11 @@ export class FilesController {
    */
   @Get()
   @ApiOperation({ summary: 'List KMS files with optional filters and cursor pagination' })
-  @ApiResponse({ status: 200, description: 'Files retrieved successfully', type: ListFilesResponseDto })
+  @ApiResponse({
+    status: 200,
+    description: 'Files retrieved successfully',
+    type: ListFilesResponseDto,
+  })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async listFiles(
     @Query() query: ListFilesQueryDto,
@@ -192,6 +198,47 @@ export class FilesController {
   }
 
   // ---------------------------------------------------------------------------
+  // STATS — must be declared BEFORE :id routes to avoid param capture
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Returns embedding analytics and file statistics for the authenticated user.
+   *
+   * Provides a summary of how many files are in each processing status,
+   * how many rows are folders or Google Workspace files, the current embedding
+   * mode from `.kms/config.json`, and the timestamp of the last completed scan.
+   *
+   * @param req - Fastify request carrying `req.user.id`.
+   * @returns FileStatsDto with counts, embedding mode, and last-scan timestamp.
+   */
+  @Get('stats')
+  @ApiOperation({
+    summary: 'Get file statistics and embedding analytics',
+    description:
+      'Returns per-status file counts, folder/GApps counts, the current ' +
+      'embedding mode (auto | manual from .kms/config.json), and the ' +
+      'timestamp of the last completed scan job.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'File statistics returned successfully',
+    schema: {
+      example: {
+        total: 68,
+        byStatus: { PENDING: 12, INDEXED: 45, ERROR: 3, UNSUPPORTED: 8 },
+        totalFolders: 5,
+        totalGAppsFiles: 4,
+        embeddingMode: 'auto',
+        lastScanAt: '2026-04-01T14:30:00.000Z',
+      },
+    },
+  })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  async getFileStats(@Request() req: any): Promise<FileStatsDto> {
+    return this.filesService.getFileStats(req.user.id);
+  }
+
+  // ---------------------------------------------------------------------------
   // DUPLICATES — must be declared BEFORE :id routes to avoid param capture
   // ---------------------------------------------------------------------------
 
@@ -210,9 +257,7 @@ export class FilesController {
   @ApiOperation({ summary: 'List duplicate file groups (grouped by SHA-256 checksum)' })
   @ApiResponse({ status: 200, description: 'Duplicate groups retrieved successfully' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async getDuplicateGroups(
-    @Request() req: any,
-  ): Promise<{ groups: DuplicateGroup[] }> {
+  async getDuplicateGroups(@Request() req: any): Promise<{ groups: DuplicateGroup[] }> {
     const groups = await this.filesService.getDuplicateGroups(req.user.id);
     return { groups };
   }
@@ -347,10 +392,7 @@ export class FilesController {
   @ApiResponse({ status: 200, description: 'File retrieved successfully' })
   @ApiResponse({ status: 404, description: 'File not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Request() req: any,
-  ): Promise<object> {
+  async findOne(@Param('id', ParseUUIDPipe) id: string, @Request() req: any): Promise<object> {
     return this.filesService.findOne(id, req.user.id);
   }
 
@@ -409,10 +451,7 @@ export class FilesController {
   @ApiResponse({ status: 200, description: 'Tags updated successfully' })
   @ApiResponse({ status: 404, description: 'File not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async updateTags(
-    @Param('id') id: string,
-    @Body() body: { tags: string[] },
-  ): Promise<unknown> {
+  async updateTags(@Param('id') id: string, @Body() body: { tags: string[] }): Promise<unknown> {
     return this.filesService.updateTags(id, body.tags);
   }
 }

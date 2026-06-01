@@ -75,7 +75,11 @@ export class WorkflowProcessorService {
         where: { id: jobId },
         data: {
           status: 'COMPLETED',
-          result: { filePath, title: String(extractedContent.title ?? ""), urlType: String(extractedContent.url_type ?? "") },
+          result: {
+            filePath,
+            title: String(extractedContent.title ?? ''),
+            urlType: String(extractedContent.url_type ?? ''),
+          },
         },
       });
 
@@ -137,7 +141,7 @@ export class WorkflowProcessorService {
         body: JSON.stringify({
           url,
           user_id: userId,
-          source_id: null,       // not yet tied to a KMS source record
+          source_id: null, // not yet tied to a KMS source record
           collection_id: collectionId ?? null,
         }),
         // 30 s generous timeout — YouTube transcripts can be slow to fetch
@@ -213,7 +217,7 @@ export class WorkflowProcessorService {
       });
 
       // Extract the text content block from the response
-      const textBlock = message.content.find((b) => b.type === 'text');
+      const textBlock = message.content.find(b => b.type === 'text');
       return textBlock
         ? (textBlock as { type: 'text'; text: string }).text
         : 'Summary unavailable.';

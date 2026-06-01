@@ -95,7 +95,7 @@ export function initOtelSdk(config: OtelSdkConfig): NodeSDK | null {
     instrumentations: [
       getNodeAutoInstrumentations({
         '@opentelemetry/instrumentation-http': {
-          ignoreIncomingRequestHook: (req) => {
+          ignoreIncomingRequestHook: req => {
             // Ignore health check endpoints
             const url = req.url || '';
             return url.includes('/health') || url.includes('/ready');
@@ -168,7 +168,7 @@ export async function withSpan<T>(
 ): Promise<T> {
   const tracer = trace.getTracer('kms-api');
 
-  return tracer.startActiveSpan(name, async (span) => {
+  return tracer.startActiveSpan(name, async span => {
     try {
       if (attributes) {
         Object.entries(attributes).forEach(([key, value]) => {
@@ -204,7 +204,7 @@ export function withSpanSync<T>(
 ): T {
   const tracer = trace.getTracer('kms-api');
 
-  return tracer.startActiveSpan(name, (span) => {
+  return tracer.startActiveSpan(name, span => {
     try {
       if (attributes) {
         Object.entries(attributes).forEach(([key, value]) => {

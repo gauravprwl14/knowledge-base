@@ -39,7 +39,9 @@ export class ApiKeyRepository extends BaseRepository<
    */
   async findActiveByHash(
     keyHash: string,
-  ): Promise<(ApiKey & { user: { id: string; email: string; role: string; status: string } }) | null> {
+  ): Promise<
+    (ApiKey & { user: { id: string; email: string; role: string; status: string } }) | null
+  > {
     return this.prisma.apiKey.findFirst({
       where: {
         keyHash,
@@ -213,10 +215,7 @@ export class ApiKeyRepository extends BaseRepository<
 
     return this.findMany({
       status: ApiKeyStatus.ACTIVE,
-      OR: [
-        { lastUsedAt: { lt: cutoffDate } },
-        { lastUsedAt: null, createdAt: { lt: cutoffDate } },
-      ],
+      OR: [{ lastUsedAt: { lt: cutoffDate } }, { lastUsedAt: null, createdAt: { lt: cutoffDate } }],
     });
   }
 }

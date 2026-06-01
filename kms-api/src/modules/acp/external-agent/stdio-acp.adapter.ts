@@ -86,7 +86,11 @@ export class StdioAcpAdapter implements IExternalAgentAdapter {
     });
 
     this.process.on('exit', (code, signal) => {
-      this.logger.info('StdioAcpAdapter: subprocess exited', { agentId: this.agentId, code, signal });
+      this.logger.info('StdioAcpAdapter: subprocess exited', {
+        agentId: this.agentId,
+        code,
+        signal,
+      });
       this.process = null;
     });
 
@@ -143,12 +147,15 @@ export class StdioAcpAdapter implements IExternalAgentAdapter {
       prompt: [
         { type: 'text', text: prompt },
         ...(context.length > 0
-          ? [{ type: 'text', text: `\n\nContext:\n${context.map((c) => c.content).join('\n---\n')}` }]
+          ? [{ type: 'text', text: `\n\nContext:\n${context.map(c => c.content).join('\n---\n')}` }]
           : []),
       ],
     };
     this.process!.stdin!.write(JSON.stringify(payload) + '\n');
-    this.logger.info('StdioAcpAdapter: prompt sent', { agentSessionId, promptLength: prompt.length });
+    this.logger.info('StdioAcpAdapter: prompt sent', {
+      agentSessionId,
+      promptLength: prompt.length,
+    });
   }
 
   /** {@inheritdoc IExternalAgentAdapter.streamEvents} */
@@ -186,7 +193,7 @@ export class StdioAcpAdapter implements IExternalAgentAdapter {
   async close(_agentSessionId: string): Promise<void> {
     if (!this.process) return;
 
-    return new Promise((resolve) => {
+    return new Promise(resolve => {
       const timeout = setTimeout(() => {
         this.logger.warn('StdioAcpAdapter: subprocess did not exit gracefully — sending SIGKILL', {
           agentId: this.agentId,

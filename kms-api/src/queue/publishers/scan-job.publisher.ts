@@ -49,24 +49,29 @@ export class ScanJobPublisher implements OnModuleInit, OnModuleDestroy {
     const url = process.env.RABBITMQ_URL ?? 'amqp://guest:guest@rabbitmq:5672/';
     try {
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call
-      this.connection = await amqplib.connect(url) as any;
+      this.connection = (await amqplib.connect(url)) as any;
       // Guard against unhandled 'error' / 'close' events on the TCP connection.
       // Without these handlers Node.js escalates to an uncaught exception and
       // kills the process (root cause of the 2026-03-28 production outage).
       // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call
       this.connection.on('error', (err: Error) => {
-        this.logger.warn({ error: String(err) }, 'ScanJobPublisher: RabbitMQ connection error — will reconnect on next publish');
+        this.logger.warn(
+          { error: String(err) },
+          'ScanJobPublisher: RabbitMQ connection error — will reconnect on next publish',
+        );
         this.channel = null;
         this.connection = null;
       });
       // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call
       this.connection.on('close', () => {
-        this.logger.warn('ScanJobPublisher: RabbitMQ connection closed — will reconnect on next publish');
+        this.logger.warn(
+          'ScanJobPublisher: RabbitMQ connection closed — will reconnect on next publish',
+        );
         this.channel = null;
         this.connection = null;
       });
       // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call
-      this.channel = await this.connection.createChannel() as any;
+      this.channel = (await this.connection.createChannel()) as any;
       await this.channel.assertQueue(SCAN_QUEUE, {
         durable: true,
         arguments: {
@@ -76,7 +81,10 @@ export class ScanJobPublisher implements OnModuleInit, OnModuleDestroy {
       });
       this.logger.info({ queue: SCAN_QUEUE }, 'ScanJobPublisher connected to RabbitMQ');
     } catch (err) {
-      this.logger.warn({ error: String(err) }, 'ScanJobPublisher: RabbitMQ unavailable — scan jobs will fail');
+      this.logger.warn(
+        { error: String(err) },
+        'ScanJobPublisher: RabbitMQ unavailable — scan jobs will fail',
+      );
     }
   }
 
@@ -96,8 +104,16 @@ export class ScanJobPublisher implements OnModuleInit, OnModuleDestroy {
    */
   private async reconnect(): Promise<void> {
     // Close stale handles before retrying
-    try { await this.channel?.close(); } catch { /* ignore */ }
-    try { await this.connection?.close(); } catch { /* ignore */ }
+    try {
+      await this.channel?.close();
+    } catch {
+      /* ignore */
+    }
+    try {
+      await this.connection?.close();
+    } catch {
+      /* ignore */
+    }
     this.channel = null;
     this.connection = null;
     await this.onModuleInit();
@@ -115,7 +131,10 @@ export class ScanJobPublisher implements OnModuleInit, OnModuleDestroy {
   @Trace({ name: 'scan.publish' })
   async publishScanJob(message: ScanJobMessage): Promise<void> {
     if (!this.channel) {
-      this.logger.warn({ scan_job_id: message.scan_job_id }, 'ScanJobPublisher: channel null — attempting reconnect');
+      this.logger.warn(
+        { scan_job_id: message.scan_job_id },
+        'ScanJobPublisher: channel null — attempting reconnect',
+      );
       await this.reconnect();
     }
     if (!this.channel) {

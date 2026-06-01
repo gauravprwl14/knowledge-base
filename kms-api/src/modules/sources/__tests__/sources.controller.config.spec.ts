@@ -112,9 +112,30 @@ describe('SourcesService — updateConfig', () => {
       providers: [
         SourcesService,
         { provide: SourceRepository, useValue: mockSourceRepo },
-        { provide: ScanJobRepository, useValue: { create: jest.fn(), findById: jest.fn(), update: jest.fn(), findActiveBySourceId: jest.fn(), createJob: jest.fn(), findBySourceId: jest.fn() } },
-        { provide: ScanJobPublisher, useValue: { publishScanJob: jest.fn().mockResolvedValue(undefined) } },
-        { provide: PrismaService, useValue: { kmsFile: { count: jest.fn(), findMany: jest.fn(), deleteMany: jest.fn() }, kmsChunk: { count: jest.fn() }, kmsClearJob: { create: jest.fn(), update: jest.fn(), findFirst: jest.fn() }, kmsScanJob: { deleteMany: jest.fn() } } },
+        {
+          provide: ScanJobRepository,
+          useValue: {
+            create: jest.fn(),
+            findById: jest.fn(),
+            update: jest.fn(),
+            findActiveBySourceId: jest.fn(),
+            createJob: jest.fn(),
+            findBySourceId: jest.fn(),
+          },
+        },
+        {
+          provide: ScanJobPublisher,
+          useValue: { publishScanJob: jest.fn().mockResolvedValue(undefined) },
+        },
+        {
+          provide: PrismaService,
+          useValue: {
+            kmsFile: { count: jest.fn(), findMany: jest.fn(), deleteMany: jest.fn() },
+            kmsChunk: { count: jest.fn() },
+            kmsClearJob: { create: jest.fn(), update: jest.fn(), findFirst: jest.fn() },
+            kmsScanJob: { deleteMany: jest.fn() },
+          },
+        },
         { provide: TokenEncryptionService, useValue: mockTokenEncryption },
         { provide: getLoggerToken(SourcesService.name), useValue: mockLogger },
       ],
@@ -153,7 +174,9 @@ describe('SourcesService — updateConfig', () => {
   it('should return 404 for source belonging to a different user', async () => {
     mockSourceRepo.findByIdAndUserId.mockResolvedValue(null);
 
-    await expect(service.updateConfig(otherUserId, sourceId, { syncFolderIds: [] })).rejects.toThrow(AppError);
+    await expect(
+      service.updateConfig(otherUserId, sourceId, { syncFolderIds: [] }),
+    ).rejects.toThrow(AppError);
   });
 
   it('should merge new config fields into existing configJson (not replace)', async () => {
@@ -183,7 +206,10 @@ describe('SourcesService — updateConfig', () => {
 
   it('should handle null existing configJson as empty object', async () => {
     mockSourceRepo.findByIdAndUserId.mockResolvedValue({ ...baseSource, configJson: null });
-    mockSourceRepo.update.mockResolvedValue({ ...baseSource, configJson: { syncFolderIds: ['f1'] } });
+    mockSourceRepo.update.mockResolvedValue({
+      ...baseSource,
+      configJson: { syncFolderIds: ['f1'] },
+    });
 
     await service.updateConfig(userId, sourceId, { syncFolderIds: ['f1'] });
 
@@ -208,9 +234,30 @@ describe('SourcesService — listDriveFolders', () => {
       providers: [
         SourcesService,
         { provide: SourceRepository, useValue: mockSourceRepo },
-        { provide: ScanJobRepository, useValue: { create: jest.fn(), findById: jest.fn(), update: jest.fn(), findActiveBySourceId: jest.fn(), createJob: jest.fn(), findBySourceId: jest.fn() } },
-        { provide: ScanJobPublisher, useValue: { publishScanJob: jest.fn().mockResolvedValue(undefined) } },
-        { provide: PrismaService, useValue: { kmsFile: { count: jest.fn(), findMany: jest.fn(), deleteMany: jest.fn() }, kmsChunk: { count: jest.fn() }, kmsClearJob: { create: jest.fn(), update: jest.fn(), findFirst: jest.fn() }, kmsScanJob: { deleteMany: jest.fn() } } },
+        {
+          provide: ScanJobRepository,
+          useValue: {
+            create: jest.fn(),
+            findById: jest.fn(),
+            update: jest.fn(),
+            findActiveBySourceId: jest.fn(),
+            createJob: jest.fn(),
+            findBySourceId: jest.fn(),
+          },
+        },
+        {
+          provide: ScanJobPublisher,
+          useValue: { publishScanJob: jest.fn().mockResolvedValue(undefined) },
+        },
+        {
+          provide: PrismaService,
+          useValue: {
+            kmsFile: { count: jest.fn(), findMany: jest.fn(), deleteMany: jest.fn() },
+            kmsChunk: { count: jest.fn() },
+            kmsClearJob: { create: jest.fn(), update: jest.fn(), findFirst: jest.fn() },
+            kmsScanJob: { deleteMany: jest.fn() },
+          },
+        },
         { provide: TokenEncryptionService, useValue: mockTokenEncryption },
         { provide: getLoggerToken(SourcesService.name), useValue: mockLogger },
       ],
@@ -239,7 +286,12 @@ describe('SourcesService — listDriveFolders', () => {
       about: { get: mockDriveAboutGet },
       files: {
         list: jest.fn().mockReturnValue({
-          data: { files: [{ id: 'folder-a', name: 'Work' }, { id: 'folder-b', name: 'Personal' }] },
+          data: {
+            files: [
+              { id: 'folder-a', name: 'Work' },
+              { id: 'folder-b', name: 'Personal' },
+            ],
+          },
         }),
       },
     });
@@ -247,7 +299,12 @@ describe('SourcesService — listDriveFolders', () => {
     const result = await service.listDriveFolders(userId, sourceId, 'root');
 
     expect(result.folders).toHaveLength(2);
-    expect(result.folders[0]).toMatchObject({ id: 'folder-a', name: 'Work', path: 'Work', childCount: 0 });
+    expect(result.folders[0]).toMatchObject({
+      id: 'folder-a',
+      name: 'Work',
+      path: 'Work',
+      childCount: 0,
+    });
   });
 
   it('should return 404 if source not found', async () => {

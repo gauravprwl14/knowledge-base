@@ -47,8 +47,7 @@ export class AgentsService {
     logger: AppLogger,
   ) {
     this.logger = logger.child({ context: AgentsService.name });
-    this.ragServiceBaseUrl =
-      this.config.get<string>('RAG_SERVICE_URL') ?? 'http://localhost:8002';
+    this.ragServiceBaseUrl = this.config.get<string>('RAG_SERVICE_URL') ?? 'http://localhost:8002';
   }
 
   /**
@@ -178,7 +177,7 @@ export class AgentsService {
     const url = `${this.ragServiceBaseUrl}/runs/${runId}/stream`;
     this.logger.info('Opening SSE stream for agent run', { runId, url });
 
-    return new Observable<MessageEvent>((subscriber) => {
+    return new Observable<MessageEvent>(subscriber => {
       const controller = new AbortController();
 
       fetch(url, {
@@ -186,7 +185,7 @@ export class AgentsService {
         headers: { Accept: 'text/event-stream' },
         signal: controller.signal,
       })
-        .then(async (response) => {
+        .then(async response => {
           if (!response.ok) {
             subscriber.error(
               new AppError({

@@ -33,11 +33,7 @@ export interface IExternalAgentAdapter {
    * @param prompt         - The user prompt text to send.
    * @param context        - Optional context chunks to inject alongside the prompt.
    */
-  sendPrompt(
-    agentSessionId: string,
-    prompt: string,
-    context?: AgentContextChunk[],
-  ): Promise<void>;
+  sendPrompt(agentSessionId: string, prompt: string, context?: AgentContextChunk[]): Promise<void>;
 
   /**
    * Returns an async iterable of ACP events streamed by the external agent.

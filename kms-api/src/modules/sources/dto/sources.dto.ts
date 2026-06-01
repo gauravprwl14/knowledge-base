@@ -87,7 +87,8 @@ export class CreateSourceRequestDto {
 export class RegisterLocalSourceRequestDto {
   @ApiProperty({
     example: '/data/documents',
-    description: 'Absolute path to the local folder. Must be accessible to the scan-worker container.',
+    description:
+      'Absolute path to the local folder. Must be accessible to the scan-worker container.',
   })
   path: string;
 
@@ -104,7 +105,8 @@ export class RegisterLocalSourceRequestDto {
 export class RegisterObsidianVaultRequestDto {
   @ApiProperty({
     example: '/vault',
-    description: 'Absolute path to the Obsidian vault. Use /vault if using the Docker test-vault mount.',
+    description:
+      'Absolute path to the Obsidian vault. Use /vault if using the Docker test-vault mount.',
   })
   vaultPath: string;
 
@@ -142,7 +144,17 @@ export class SourceResponseDto {
 
   @ApiProperty({
     description: 'Connection status',
-    enum: ['PENDING', 'IDLE', 'CONNECTED', 'SCANNING', 'COMPLETED', 'EXPIRED', 'ERROR', 'DISCONNECTED', 'PAUSED'],
+    enum: [
+      'PENDING',
+      'IDLE',
+      'CONNECTED',
+      'SCANNING',
+      'COMPLETED',
+      'EXPIRED',
+      'ERROR',
+      'DISCONNECTED',
+      'PAUSED',
+    ],
     example: 'CONNECTED',
   })
   status: string;
@@ -234,14 +246,18 @@ export class UpdateSourceConfigRequestDto {
  * Returned by GET /sources/google-drive/folders.
  */
 export class DriveFolderDto {
-  @ApiProperty({ description: 'Google Drive folder ID', example: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs' })
+  @ApiProperty({
+    description: 'Google Drive folder ID',
+    example: '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs',
+  })
   id: string;
 
   @ApiProperty({ description: 'Human-readable folder name', example: 'Work Documents' })
   name: string;
 
   @ApiProperty({
-    description: 'Slash-separated path from the queried parent. For root children this equals the folder name.',
+    description:
+      'Slash-separated path from the queried parent. For root children this equals the folder name.',
     example: 'Work Documents',
   })
   path: string;

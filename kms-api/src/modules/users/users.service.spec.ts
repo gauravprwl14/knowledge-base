@@ -57,7 +57,7 @@ describe('UsersService', () => {
     it('does not expose passwordHash in the response', async () => {
       mockUserRepo.findUnique.mockResolvedValue(mockUser);
 
-      const result = await service.getProfile(userId) as any;
+      const result = (await service.getProfile(userId)) as any;
       expect(result.passwordHash).toBeUndefined();
     });
 

@@ -35,7 +35,10 @@ export class AdminGuard implements CanActivate {
     const user = request.user;
 
     if (!user) {
-      this.logger.warn({ event: 'admin.guard.deny', reason: 'no_user' }, 'AdminGuard: unauthenticated request');
+      this.logger.warn(
+        { event: 'admin.guard.deny', reason: 'no_user' },
+        'AdminGuard: unauthenticated request',
+      );
       throw ErrorFactory.authentication(
         ERROR_CODES.AUT.UNAUTHENTICATED.code,
         'Authentication required',
@@ -47,13 +50,15 @@ export class AdminGuard implements CanActivate {
         { event: 'admin.guard.deny', userId: user.id, role: user.role },
         'AdminGuard: insufficient role',
       );
-      throw ErrorFactory.fromCode(
-        ERROR_CODES.AUT.ADMIN_ACCESS_REQUIRED.code,
-        { message: 'Admin access required' },
-      );
+      throw ErrorFactory.fromCode(ERROR_CODES.AUT.ADMIN_ACCESS_REQUIRED.code, {
+        message: 'Admin access required',
+      });
     }
 
-    this.logger.debug({ event: 'admin.guard.allow', userId: user.id }, 'AdminGuard: access granted');
+    this.logger.debug(
+      { event: 'admin.guard.allow', userId: user.id },
+      'AdminGuard: access granted',
+    );
     return true;
   }
 }

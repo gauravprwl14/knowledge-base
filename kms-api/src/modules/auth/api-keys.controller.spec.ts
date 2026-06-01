@@ -156,9 +156,7 @@ describe('ApiKeysController', () => {
       const err = new Error('API key limit reached');
       mockAuthService.createApiKey.mockRejectedValue(err);
 
-      await expect(controller.createApiKey(USER_ID, dto)).rejects.toThrow(
-        'API key limit reached',
-      );
+      await expect(controller.createApiKey(USER_ID, dto)).rejects.toThrow('API key limit reached');
     });
   });
 
@@ -185,7 +183,11 @@ describe('ApiKeysController', () => {
     });
 
     it('returns multiple keys when the user has several', async () => {
-      const secondKey = { ...mockApiKeyMeta, id: 'cccccccc-cccc-4ccc-cccc-cccccccccccc', name: 'Second Key' };
+      const secondKey = {
+        ...mockApiKeyMeta,
+        id: 'cccccccc-cccc-4ccc-cccc-cccccccccccc',
+        name: 'Second Key',
+      };
       mockAuthService.listApiKeys.mockResolvedValue([mockApiKeyMeta, secondKey]);
 
       const result = await controller.listApiKeys(USER_ID);

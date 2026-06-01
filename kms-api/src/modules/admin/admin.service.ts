@@ -10,7 +10,7 @@ import {
   AdminUserItemDto,
   AdminSourceItemDto,
   AdminScanJobItemDto,
-  AdminFileItemDto,       // add this
+  AdminFileItemDto, // add this
 } from './dto/admin-list-response.dto';
 import { AdminStatsResponseDto } from './dto/admin-stats-response.dto';
 import { AdminFilesQueryDto } from './dto/admin-files-query.dto';
@@ -58,7 +58,10 @@ export class AdminService {
     limit?: number;
   }): Promise<AdminListResponseDto<AdminUserItemDto>> {
     const limit = params.limit ?? 50;
-    this.logger.info({ event: 'admin.getUsers', cursor: params.cursor, limit }, 'admin: list users');
+    this.logger.info(
+      { event: 'admin.getUsers', cursor: params.cursor, limit },
+      'admin: list users',
+    );
 
     const total = await this.prisma.user.count();
 
@@ -82,7 +85,7 @@ export class AdminService {
     const items = hasNextPage ? users.slice(0, limit) : users;
     const nextCursor = hasNextPage ? items[items.length - 1].id : null;
 
-    const data: AdminUserItemDto[] = items.map((u) => ({
+    const data: AdminUserItemDto[] = items.map(u => ({
       id: u.id,
       email: u.email,
       firstName: u.firstName,
@@ -114,7 +117,10 @@ export class AdminService {
     limit?: number;
   }): Promise<AdminListResponseDto<AdminSourceItemDto>> {
     const limit = params.limit ?? 50;
-    this.logger.info({ event: 'admin.getSources', cursor: params.cursor, limit }, 'admin: list sources');
+    this.logger.info(
+      { event: 'admin.getSources', cursor: params.cursor, limit },
+      'admin: list sources',
+    );
 
     const total = await this.prisma.kmsSource.count();
 
@@ -138,14 +144,15 @@ export class AdminService {
     const nextCursor = hasNextPage ? items[items.length - 1].id : null;
 
     // Batch-fetch user emails to avoid N+1 queries
-    const userIds = [...new Set(items.map((s) => s.userId))];
-    const usersMap = userIds.length > 0
-      ? await this.prisma.user
-          .findMany({ where: { id: { in: userIds } }, select: { id: true, email: true } })
-          .then((rows) => new Map(rows.map((u) => [u.id, u.email])))
-      : new Map<string, string>();
+    const userIds = [...new Set(items.map(s => s.userId))];
+    const usersMap =
+      userIds.length > 0
+        ? await this.prisma.user
+            .findMany({ where: { id: { in: userIds } }, select: { id: true, email: true } })
+            .then(rows => new Map(rows.map(u => [u.id, u.email])))
+        : new Map<string, string>();
 
-    const data: AdminSourceItemDto[] = items.map((s) => ({
+    const data: AdminSourceItemDto[] = items.map(s => ({
       id: s.id,
       userId: s.userId,
       userEmail: usersMap.get(s.userId) ?? null,
@@ -194,18 +201,18 @@ export class AdminService {
     }
 
     // Batch-fetch user emails
-    const userIds = [...new Set(jobs.map((j) => j.userId))];
+    const userIds = [...new Set(jobs.map(j => j.userId))];
     const usersMap = await this.prisma.user
       .findMany({ where: { id: { in: userIds } }, select: { id: true, email: true } })
-      .then((rows) => new Map(rows.map((u) => [u.id, u.email])));
+      .then(rows => new Map(rows.map(u => [u.id, u.email])));
 
     // Batch-fetch source names
-    const sourceIds = [...new Set(jobs.map((j) => j.sourceId))];
+    const sourceIds = [...new Set(jobs.map(j => j.sourceId))];
     const sourcesMap = await this.prisma.kmsSource
       .findMany({ where: { id: { in: sourceIds } }, select: { id: true, name: true } })
-      .then((rows) => new Map(rows.map((s) => [s.id, s.name])));
+      .then(rows => new Map(rows.map(s => [s.id, s.name])));
 
-    const data: AdminScanJobItemDto[] = jobs.map((j) => ({
+    const data: AdminScanJobItemDto[] = jobs.map(j => ({
       id: j.id,
       userId: j.userId,
       userEmail: usersMap.get(j.userId) ?? null,
@@ -247,7 +254,10 @@ export class AdminService {
       }
     } catch (cacheErr) {
       // Redis unavailability must not break the admin panel — fall through to DB
-      this.logger.warn({ event: 'admin.getStats.cache_miss', error: (cacheErr as Error).message }, 'admin stats: Redis unavailable, falling through to DB');
+      this.logger.warn(
+        { event: 'admin.getStats.cache_miss', error: (cacheErr as Error).message },
+        'admin stats: Redis unavailable, falling through to DB',
+      );
     }
 
     // Cache miss or Redis error — run parallel DB counts.
@@ -290,9 +300,16 @@ export class AdminService {
 
     // Store in Redis with a 30 s TTL — best effort, never throw on cache write failure
     try {
-      await this.cache.set(AdminService.STATS_CACHE_KEY, result, AdminService.STATS_CACHE_TTL_SECONDS);
+      await this.cache.set(
+        AdminService.STATS_CACHE_KEY,
+        result,
+        AdminService.STATS_CACHE_TTL_SECONDS,
+      );
     } catch (cacheErr) {
-      this.logger.warn({ event: 'admin.getStats.cache_write_failed', error: (cacheErr as Error).message }, 'admin stats: failed to write to cache');
+      this.logger.warn(
+        { event: 'admin.getStats.cache_write_failed', error: (cacheErr as Error).message },
+        'admin stats: failed to write to cache',
+      );
     }
 
     return result;
@@ -324,7 +341,10 @@ export class AdminService {
    */
   @Trace({ name: 'admin.reindexAll' })
   async reindexAll(): Promise<{ queued: number }> {
-    this.logger.info({ event: 'admin.reindexAll.start' }, 'admin: reindexAll — beginning cursor scan');
+    this.logger.info(
+      { event: 'admin.reindexAll.start' },
+      'admin: reindexAll — beginning cursor scan',
+    );
 
     // Statuses that indicate the file needs to be re-processed.
     // PROCESSING is deliberately excluded: those files are actively being worked
@@ -380,7 +400,7 @@ export class AdminService {
       // so a crash mid-batch doesn't replay the same files twice on the next run.
       cursor = batch[batch.length - 1].id;
 
-      const batchIds = batch.map((f) => f.id);
+      const batchIds = batch.map(f => f.id);
 
       // ── Step 1: Delete existing chunks for the batch ────────────────────
       // Using Prisma deleteMany here (vs raw SQL) because the batch size is
@@ -432,7 +452,10 @@ export class AdminService {
       if (batch.length < batchSize) break;
     }
 
-    this.logger.info({ event: 'admin.reindexAll.done', totalQueued }, 'admin: reindexAll completed');
+    this.logger.info(
+      { event: 'admin.reindexAll.done', totalQueued },
+      'admin: reindexAll completed',
+    );
     return { queued: totalQueued };
   }
 
@@ -451,15 +474,11 @@ export class AdminService {
    * @returns Paginated file list with total count and next cursor.
    */
   @Trace({ name: 'admin.getFiles' })
-  async getFiles(
-    params: AdminFilesQueryDto,
-  ): Promise<AdminListResponseDto<AdminFileItemDto>> {
+  async getFiles(params: AdminFilesQueryDto): Promise<AdminListResponseDto<AdminFileItemDto>> {
     const limit = params.limit ?? 50;
 
     // Build the optional where clause — no status filter = all statuses
-    const where = params.status
-      ? { status: params.status as FileStatus }
-      : {};
+    const where = params.status ? { status: params.status as FileStatus } : {};
 
     // Parallel: total count + one extra record to determine if another page exists
     const [total, rows] = await Promise.all([
@@ -478,9 +497,7 @@ export class AdminService {
           createdAt: true,
         },
         take: limit + 1,
-        ...(params.cursor
-          ? { skip: 1, cursor: { id: params.cursor } }
-          : {}),
+        ...(params.cursor ? { skip: 1, cursor: { id: params.cursor } } : {}),
         orderBy: { createdAt: 'desc' },
       }),
     ]);
@@ -491,8 +508,8 @@ export class AdminService {
     const nextCursor = hasNext ? page[page.length - 1].id : null;
 
     // Batch-fetch user emails and source names to avoid N+1 queries
-    const userIds = [...new Set(page.map((f) => f.userId))];
-    const sourceIds = [...new Set(page.map((f) => f.sourceId))];
+    const userIds = [...new Set(page.map(f => f.userId))];
+    const sourceIds = [...new Set(page.map(f => f.sourceId))];
 
     const [users, sources] = await Promise.all([
       this.prisma.user.findMany({
@@ -505,10 +522,10 @@ export class AdminService {
       }),
     ]);
 
-    const userMap = new Map(users.map((u) => [u.id, u.email]));
-    const sourceMap = new Map(sources.map((s) => [s.id, s.name]));
+    const userMap = new Map(users.map(u => [u.id, u.email]));
+    const sourceMap = new Map(sources.map(s => [s.id, s.name]));
 
-    const data: AdminFileItemDto[] = page.map((file) => ({
+    const data: AdminFileItemDto[] = page.map(file => ({
       id: file.id,
       userId: file.userId,
       userEmail: userMap.get(file.userId) ?? null,

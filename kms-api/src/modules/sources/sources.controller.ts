@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiParam, ApiQuery, ApiBody } from '@nestjs/swagger';
 import type { FastifyReply } from 'fastify';
-import { SourcesService } from './sources.service';
+import { SourcesService, FolderNode } from './sources.service';
 import {
   SourceResponseDto,
   OAuthInitiateResponseDto,
@@ -102,13 +102,9 @@ export class SourcesController {
       'Returns { authUrl } — the frontend redirects the browser to this URL. ' +
       'Requires a valid JWT Bearer token.',
     responseType: OAuthInitiateResponseDto,
-    responses: [
-      { status: HttpStatus.OK, description: 'Returns the Google consent screen URL' },
-    ],
+    responses: [{ status: HttpStatus.OK, description: 'Returns the Google consent screen URL' }],
   })
-  async initiateGoogleDriveOAuth(
-    @CurrentUser('id') userId: string,
-  ): Promise<{ authUrl: string }> {
+  async initiateGoogleDriveOAuth(@CurrentUser('id') userId: string): Promise<{ authUrl: string }> {
     return this.sourcesService.initiateGoogleDriveOAuth(userId);
   }
 
@@ -139,8 +135,18 @@ export class SourcesController {
       { status: HttpStatus.BAD_REQUEST, description: 'Missing or invalid code / state' },
     ],
   })
-  @ApiQuery({ name: 'code', required: true, type: String, description: 'OAuth authorization code from Google' })
-  @ApiQuery({ name: 'state', required: true, type: String, description: 'userId embedded during OAuth initiation' })
+  @ApiQuery({
+    name: 'code',
+    required: true,
+    type: String,
+    description: 'OAuth authorization code from Google',
+  })
+  @ApiQuery({
+    name: 'state',
+    required: true,
+    type: String,
+    description: 'userId embedded during OAuth initiation',
+  })
   async handleGoogleCallback(
     @Query('code') code: string,
     @Query('state') userId: string,
@@ -156,8 +162,7 @@ export class SourcesController {
       await this.sourcesService.handleGoogleCallback(code, userId);
       reply.redirect(`${frontendBase}/sources?connected=true`, 302);
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? encodeURIComponent(err.message) : 'oauth_failed';
+      const message = err instanceof Error ? encodeURIComponent(err.message) : 'oauth_failed';
       reply.redirect(`${frontendBase}/sources?error=${message}`, 302);
     }
   }
@@ -174,13 +179,24 @@ export class SourcesController {
   @UseGuards(FeatureFlagGuard)
   @ApiEndpoint({
     summary: 'List Google Drive folders',
-    description: 'Returns folder list one level deep from the specified parent. Use parentId=root for the Drive root.',
+    description:
+      'Returns folder list one level deep from the specified parent. Use parentId=root for the Drive root.',
     responses: [
       { status: HttpStatus.NOT_FOUND, description: 'Source not found or not owned by caller' },
     ],
   })
-  @ApiQuery({ name: 'sourceId', required: true, type: String, description: 'Source UUID (must be GOOGLE_DRIVE type)' })
-  @ApiQuery({ name: 'parentId', required: false, type: String, description: 'Parent Drive folder ID (default: root)' })
+  @ApiQuery({
+    name: 'sourceId',
+    required: true,
+    type: String,
+    description: 'Source UUID (must be GOOGLE_DRIVE type)',
+  })
+  @ApiQuery({
+    name: 'parentId',
+    required: false,
+    type: String,
+    description: 'Parent Drive folder ID (default: root)',
+  })
   async listDriveFolders(
     @CurrentUser('id') userId: string,
     @Query('sourceId') sourceId: string,
@@ -195,6 +211,41 @@ export class SourcesController {
   // BEFORE the bare :id routes to prevent NestJS/Fastify treating the sub-path
   // segment as an id.
   // ---------------------------------------------------------------------------
+
+  /**
+   * Returns the virtual folder tree for a source.
+   *
+   * All kms_files rows for the source are loaded and assembled into a nested
+   * tree in memory. Root nodes have no parent in this source; each folder node
+   * carries a `children` array and a `fileCount` (direct non-folder children).
+   *
+   * Phase 1 limitation: only folder-level nodes appear in the tree.
+   * Individual file nodes within each folder are counted via `fileCount`; to
+   * list them use GET /files?sourceId=:sourceId.
+   *
+   * IMPORTANT: declared BEFORE `:id` to avoid route collision with bare `GET :id`.
+   */
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('jwt')
+  @Get(':id/tree')
+  @ApiParam({ name: 'id', type: String, description: 'Source UUID' })
+  @ApiEndpoint({
+    summary: 'Get folder tree for a source',
+    description:
+      'Returns a nested folder tree built from all kms_files rows for the source. ' +
+      'Root nodes are folders with no parent in the source. ' +
+      'Each node carries children (sub-folders) and fileCount (direct non-folder files).',
+    responses: [
+      { status: HttpStatus.OK, description: 'Folder tree returned successfully' },
+      { status: HttpStatus.NOT_FOUND, description: 'Source not found or not owned by caller' },
+    ],
+  })
+  async getFolderTree(
+    @Param('id') sourceId: string,
+    @CurrentUser('id') userId: string,
+  ): Promise<{ tree: FolderNode[] }> {
+    return this.sourcesService.getFolderTree(sourceId, userId);
+  }
 
   /**
    * Returns the latest data-clear job for a source.
@@ -212,14 +263,9 @@ export class SourcesController {
     description:
       'Returns the most recent KmsClearJob for the source. ' +
       'Poll this endpoint after DELETE /sources/:id?clearData=true to track progress.',
-    responses: [
-      { status: HttpStatus.OK, description: 'KmsClearJob record or null' },
-    ],
+    responses: [{ status: HttpStatus.OK, description: 'KmsClearJob record or null' }],
   })
-  async getClearStatus(
-    @Param('id') sourceId: string,
-    @CurrentUser('id') userId: string,
-  ) {
+  async getClearStatus(@Param('id') sourceId: string, @CurrentUser('id') userId: string) {
     return this.sourcesService.getLatestClearJob(userId, sourceId);
   }
 
@@ -269,7 +315,10 @@ export class SourcesController {
     description:
       'Disconnects source. Pass ?clearData=true to also delete all indexed files and vectors.',
     responses: [
-      { status: HttpStatus.OK, description: 'Disconnected (with optional jobId if clearData=true)' },
+      {
+        status: HttpStatus.OK,
+        description: 'Disconnected (with optional jobId if clearData=true)',
+      },
       { status: HttpStatus.NOT_FOUND, description: 'Source not found' },
     ],
   })
@@ -293,7 +342,8 @@ export class SourcesController {
   @ApiParam({ name: 'id', type: String, description: 'Source UUID' })
   @ApiEndpoint({
     summary: 'Update source sync configuration',
-    description: 'Updates folder filter, file type filter, and transcription rules. Fields are merged (not replaced).',
+    description:
+      'Updates folder filter, file type filter, and transcription rules. Fields are merged (not replaced).',
     responseType: SourceResponseDto,
     responses: [
       { status: HttpStatus.NOT_FOUND, description: 'Source not found' },

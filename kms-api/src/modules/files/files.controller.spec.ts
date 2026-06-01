@@ -132,8 +132,9 @@ describe('FilesController', () => {
       // The guard is evaluated by the NestJS middleware stack; calling the
       // handler directly bypasses it. We assert the guard mock's behaviour
       // by confirming canActivate() returns false, which NestJS turns into 401.
-      const guardRef = moduleWithBlockedGuard
-        .get<{ canActivate: () => boolean }>(JwtAuthGuard as any);
+      const guardRef = moduleWithBlockedGuard.get<{ canActivate: () => boolean }>(
+        JwtAuthGuard as any,
+      );
       expect(guardRef.canActivate()).toBe(false);
       expect(blockedController).toBeDefined();
     });
@@ -194,7 +195,8 @@ describe('FilesController', () => {
 
       const result = await controller.bulkReEmbedFiles({ ids }, makeReq());
 
-      expect(mockFilesService.bulkReEmbed).toHaveBeenCalledWith(ids, USER_ID);
+      // Controller passes undefined for folderExternalId when not in the DTO
+      expect(mockFilesService.bulkReEmbed).toHaveBeenCalledWith(ids, USER_ID, undefined);
       expect(result).toEqual({ queued: 2 });
     });
 
@@ -246,11 +248,7 @@ describe('FilesController', () => {
         makeReq(),
       );
 
-      expect(mockFilesService.bulkMoveFiles).toHaveBeenCalledWith(
-        fileIds,
-        COLLECTION_ID,
-        USER_ID,
-      );
+      expect(mockFilesService.bulkMoveFiles).toHaveBeenCalledWith(fileIds, COLLECTION_ID, USER_ID);
       expect(result).toEqual({ moved: 1 });
     });
 
@@ -334,7 +332,11 @@ describe('FilesController', () => {
     });
 
     it('returns null nextCursor on the last page', async () => {
-      mockFilesService.listFiles.mockResolvedValue({ items: [mockFile], nextCursor: null, total: 1 });
+      mockFilesService.listFiles.mockResolvedValue({
+        items: [mockFile],
+        nextCursor: null,
+        total: 1,
+      });
 
       const result = await controller.listFiles({}, makeReq());
 
@@ -524,9 +526,9 @@ describe('FilesController', () => {
       const err = new AppError({ code: ERROR_CODES.GEN.NOT_IMPLEMENTED.code });
       mockFilesService.updateTags.mockRejectedValue(err);
 
-      await expect(
-        controller.updateTags(FILE_ID, { tags: ['alpha', 'beta'] }),
-      ).rejects.toThrow(AppError);
+      await expect(controller.updateTags(FILE_ID, { tags: ['alpha', 'beta'] })).rejects.toThrow(
+        AppError,
+      );
 
       expect(mockFilesService.updateTags).toHaveBeenCalledWith(FILE_ID, ['alpha', 'beta']);
     });
@@ -642,11 +644,7 @@ describe('ScanController', () => {
         scanType: 'INCREMENTAL',
       });
 
-      expect(mockFilesService.triggerScan).toHaveBeenCalledWith(
-        SOURCE_ID,
-        USER_ID,
-        'INCREMENTAL',
-      );
+      expect(mockFilesService.triggerScan).toHaveBeenCalledWith(SOURCE_ID, USER_ID, 'INCREMENTAL');
       expect(result).toEqual(incrementalJob);
     });
 
@@ -890,5 +888,129 @@ describe('ScanJobsController', () => {
 
       expect(mockScanJobRepository.update).not.toHaveBeenCalled();
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GET /files/stats
+// ---------------------------------------------------------------------------
+
+describe('GET /files/stats (FilesController)', () => {
+  let controller: FilesController;
+
+  const mockStats = {
+    total: 68,
+    byStatus: { PENDING: 12, INDEXED: 45, ERROR: 3, UNSUPPORTED: 8 },
+    totalFolders: 5,
+    totalGAppsFiles: 4,
+    embeddingMode: 'auto',
+    lastScanAt: '2026-04-01T14:30:00.000Z',
+  };
+
+  const statsFilesService = {
+    ...mockFilesService,
+    getFileStats: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module = await Test.createTestingModule({
+      controllers: [FilesController],
+      providers: [{ provide: FilesService, useValue: statsFilesService }],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    controller = module.get(FilesController);
+  });
+
+  it('returns FileStatsDto from the service on happy path', async () => {
+    statsFilesService.getFileStats.mockResolvedValue(mockStats);
+
+    const result = await controller.getFileStats(makeReq());
+
+    expect(statsFilesService.getFileStats).toHaveBeenCalledWith(USER_ID);
+    expect(result).toEqual(mockStats);
+  });
+
+  it('uses userId from JWT, not from request body', async () => {
+    statsFilesService.getFileStats.mockResolvedValue(mockStats);
+
+    // Even if someone passes extra request fields, only req.user.id is used
+    await controller.getFileStats(makeReq({ extraField: 'ignored' }));
+
+    expect(statsFilesService.getFileStats).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('returns total=0 and empty byStatus when user has no files', async () => {
+    const emptyStats = {
+      total: 0,
+      byStatus: {},
+      totalFolders: 0,
+      totalGAppsFiles: 0,
+      embeddingMode: 'auto',
+    };
+    statsFilesService.getFileStats.mockResolvedValue(emptyStats);
+
+    const result = await controller.getFileStats(makeReq());
+
+    expect(result.total).toBe(0);
+    expect(result.byStatus).toEqual({});
+    expect(result.lastScanAt).toBeUndefined();
+  });
+
+  it('propagates AppError thrown by the service', async () => {
+    statsFilesService.getFileStats.mockRejectedValue(
+      new AppError({ code: ERROR_CODES.GEN.INTERNAL_ERROR.code }),
+    );
+
+    await expect(controller.getFileStats(makeReq())).rejects.toThrow(AppError);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// GET /files/bulk-re-embed — folderExternalId mode (controller delegation)
+// ---------------------------------------------------------------------------
+
+describe('POST /files/bulk-re-embed — folderExternalId delegation', () => {
+  let controller: FilesController;
+
+  const folderService = {
+    ...mockFilesService,
+    bulkReEmbed: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module = await Test.createTestingModule({
+      controllers: [FilesController],
+      providers: [{ provide: FilesService, useValue: folderService }],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+
+    controller = module.get(FilesController);
+  });
+
+  it('passes folderExternalId to the service when provided', async () => {
+    folderService.bulkReEmbed.mockResolvedValue({ queued: 3 });
+
+    const dto = { ids: [], folderExternalId: 'folder-ext-id' } as any;
+    const result = await controller.bulkReEmbedFiles(dto, makeReq());
+
+    expect(folderService.bulkReEmbed).toHaveBeenCalledWith([], USER_ID, 'folder-ext-id');
+    expect(result).toEqual({ queued: 3 });
+  });
+
+  it('passes undefined for folderExternalId when only ids are provided', async () => {
+    folderService.bulkReEmbed.mockResolvedValue({ queued: 2 });
+
+    const dto = { ids: [FILE_ID, 'ffffffff-ffff-4fff-ffff-ffffffffffff'] };
+    await controller.bulkReEmbedFiles(dto, makeReq());
+
+    const [, , capturedFolderExtId] = folderService.bulkReEmbed.mock.calls[0];
+    expect(capturedFolderExtId).toBeUndefined();
   });
 });

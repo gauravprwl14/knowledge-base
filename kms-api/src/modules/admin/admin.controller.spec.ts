@@ -93,9 +93,7 @@ describe('AdminController', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AdminController],
-      providers: [
-        { provide: AdminService, useValue: mockAdminService },
-      ],
+      providers: [{ provide: AdminService, useValue: mockAdminService }],
     })
       // Override guards so we don't need JWT/admin infra in unit tests
       .overrideGuard(JwtAuthGuard)

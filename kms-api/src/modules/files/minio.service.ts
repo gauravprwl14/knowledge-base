@@ -87,7 +87,12 @@ export class MinioService {
     await this.client.putObject(this.bucket, objectKey, buffer, buffer.length, {
       'Content-Type': 'text/plain; charset=utf-8',
     });
-    this.logger.info('transcript uploaded to minio', { objectKey, jobId, userId, bytes: buffer.length });
+    this.logger.info('transcript uploaded to minio', {
+      objectKey,
+      jobId,
+      userId,
+      bytes: buffer.length,
+    });
     return objectKey;
   }
 

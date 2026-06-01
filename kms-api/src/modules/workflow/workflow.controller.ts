@@ -35,10 +35,7 @@ export class WorkflowController {
   @ApiResponse({ status: 201, type: WorkflowJobDto, description: 'Job accepted and queued' })
   @ApiResponse({ status: 400, description: 'Validation error (invalid URL format)' })
   @ApiResponse({ status: 401, description: 'JWT missing or invalid' })
-  async ingestUrl(
-    @Body() dto: IngestUrlDto,
-    @Request() req: any,
-  ): Promise<WorkflowJobDto> {
+  async ingestUrl(@Body() dto: IngestUrlDto, @Request() req: any): Promise<WorkflowJobDto> {
     // Delegate to WorkflowService which handles UUID generation and async scheduling
     return this.workflowService.queueUrlIngest(dto, req.user.id);
   }
@@ -57,9 +54,7 @@ export class WorkflowController {
   @ApiResponse({ status: 200, description: 'Job status retrieved' })
   @ApiResponse({ status: 401, description: 'JWT missing or invalid' })
   @ApiResponse({ status: 404, description: 'Job not found (KBWFL0001)' })
-  async getJobStatus(
-    @Param('jobId') jobId: string,
-  ): Promise<{ jobId: string; status: string }> {
+  async getJobStatus(@Param('jobId') jobId: string): Promise<{ jobId: string; status: string }> {
     // Proxy through WorkflowService so the controller stays thin
     return this.workflowService.getJobStatus(jobId);
   }

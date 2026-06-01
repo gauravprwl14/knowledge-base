@@ -127,9 +127,7 @@ export function mapPieceToDto(piece: ContentPiece): ContentPieceResponseDto {
  * @param job - Raw Prisma job record, optionally with `pieces` relation loaded.
  * @returns Serialisable job response including any pieces.
  */
-export function mapJobToDto(
-  job: ContentJob & { pieces?: ContentPiece[] },
-): ContentJobResponseDto {
+export function mapJobToDto(job: ContentJob & { pieces?: ContentPiece[] }): ContentJobResponseDto {
   return {
     id: job.id,
     userId: job.userId,

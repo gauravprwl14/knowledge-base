@@ -175,10 +175,7 @@ export class ContentController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Forbidden — job belongs to another user' })
   @ApiResponse({ status: 404, description: 'Job not found (KBCNT0001)' })
-  async deleteJob(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: any,
-  ): Promise<void> {
+  async deleteJob(@Param('id', ParseUUIDPipe) id: string, @Req() req: any): Promise<void> {
     return this.contentJobsService.deleteJob(id, req.user.id);
   }
 
@@ -270,10 +267,7 @@ export class ContentController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Forbidden — job belongs to another user' })
   @ApiResponse({ status: 404, description: 'Job not found (KBCNT0001)' })
-  async listPieces(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: any,
-  ): Promise<object[]> {
+  async listPieces(@Param('id', ParseUUIDPipe) id: string, @Req() req: any): Promise<object[]> {
     return this.contentPiecesService.getPiecesForJob(id, req.user.id);
   }
 
@@ -468,7 +462,10 @@ export class ContentController {
   @Post('jobs/:id/chat')
   @ApiOperation({ summary: 'Stream chat response via SSE (POST — use fetch, not EventSource)' })
   @ApiParam({ name: 'id', type: String, description: 'Content job UUID' })
-  @ApiResponse({ status: 200, description: 'SSE stream of chat chunks; Content-Type: text/event-stream' })
+  @ApiResponse({
+    status: 200,
+    description: 'SSE stream of chat chunks; Content-Type: text/event-stream',
+  })
   @ApiResponse({ status: 400, description: 'Validation error (message too long)' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Forbidden — job belongs to another user' })
@@ -487,7 +484,7 @@ export class ContentController {
     res.raw.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
-      'Connection': 'keep-alive',
+      Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
     });
 
@@ -530,10 +527,15 @@ export class ContentController {
    * @param res     - Fastify raw reply used to manually write SSE frames.
    */
   @Post('jobs/:id/chat/:pieceId')
-  @ApiOperation({ summary: 'Stream piece-scoped chat response via SSE (POST — use fetch, not EventSource)' })
+  @ApiOperation({
+    summary: 'Stream piece-scoped chat response via SSE (POST — use fetch, not EventSource)',
+  })
   @ApiParam({ name: 'id', type: String, description: 'Content job UUID' })
   @ApiParam({ name: 'pieceId', type: String, description: 'Content piece UUID' })
-  @ApiResponse({ status: 200, description: 'SSE stream of chat chunks; Content-Type: text/event-stream' })
+  @ApiResponse({
+    status: 200,
+    description: 'SSE stream of chat chunks; Content-Type: text/event-stream',
+  })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Forbidden — job belongs to another user' })
   @ApiResponse({ status: 404, description: 'Job or piece not found' })
@@ -551,7 +553,7 @@ export class ContentController {
     res.raw.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
-      'Connection': 'keep-alive',
+      Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
     });
 
@@ -589,10 +591,7 @@ export class ContentController {
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   @ApiResponse({ status: 403, description: 'Forbidden — job belongs to another user' })
   @ApiResponse({ status: 404, description: 'Job not found (KBCNT0001)' })
-  async getChatHistory(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: any,
-  ): Promise<object[]> {
+  async getChatHistory(@Param('id', ParseUUIDPipe) id: string, @Req() req: any): Promise<object[]> {
     return this.contentChatService.getChatHistory(id, null, req.user.id);
   }
 
@@ -635,7 +634,9 @@ export class ContentController {
    * @returns The user's ContentConfiguration record.
    */
   @Get('config')
-  @ApiOperation({ summary: "Get the user's content creator configuration (defaults created on first read)" })
+  @ApiOperation({
+    summary: "Get the user's content creator configuration (defaults created on first read)",
+  })
   @ApiResponse({ status: 200, description: 'Configuration retrieved' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getConfig(@Req() req: any): Promise<object> {
@@ -658,10 +659,7 @@ export class ContentController {
   @ApiResponse({ status: 200, description: 'Configuration updated' })
   @ApiResponse({ status: 400, description: 'Invalid platform configuration (KBCNT0006)' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async updateConfig(
-    @Body() dto: UpdateContentConfigDto,
-    @Req() req: any,
-  ): Promise<object> {
+  async updateConfig(@Body() dto: UpdateContentConfigDto, @Req() req: any): Promise<object> {
     return this.contentConfigService.updateConfig(req.user.id, dto);
   }
 
@@ -716,7 +714,8 @@ export class ContentController {
           type: 'string',
           minLength: 100,
           description: 'Writing style / tone description (min 100 chars)',
-          example: 'I write conversational technical posts aimed at senior engineers. ' +
+          example:
+            'I write conversational technical posts aimed at senior engineers. ' +
             'My tone is direct but friendly. I use short sentences and avoid jargon. ' +
             'I include practical code examples and real-world trade-offs.',
         },

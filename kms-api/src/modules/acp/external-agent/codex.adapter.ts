@@ -261,10 +261,7 @@ export class HttpCodexAdapter implements IExternalAgentAdapter {
 
     try {
       while (true) {
-        const { done, value } = await Promise.race([
-          reader.read(),
-          streamDeadline,
-        ]);
+        const { done, value } = await Promise.race([reader.read(), streamDeadline]);
 
         if (done) {
           yield { type: 'done', data: { reason: 'stream_closed' } };

@@ -109,10 +109,15 @@ export class AdminFileItemDto {
   @ApiProperty({ description: 'File size in bytes (Number, coerced from BigInt)', nullable: true })
   sizeBytes: number | null;
 
-  @ApiProperty({ description: 'Current embedding status (PENDING | PROCESSING | INDEXED | ERROR | DELETED)' })
+  @ApiProperty({
+    description: 'Current embedding status (PENDING | PROCESSING | INDEXED | ERROR | DELETED)',
+  })
   status: string;
 
-  @ApiProperty({ description: 'ISO timestamp when the file was successfully indexed — null if not yet indexed', nullable: true })
+  @ApiProperty({
+    description: 'ISO timestamp when the file was successfully indexed — null if not yet indexed',
+    nullable: true,
+  })
   indexedAt: string | null;
 
   @ApiProperty({ description: 'ISO timestamp when the file record was created' })

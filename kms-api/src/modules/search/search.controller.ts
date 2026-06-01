@@ -1,11 +1,5 @@
 import { Controller, Get, Query, UseGuards, Request } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
-  ApiQuery,
-} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { SearchService, SearchType } from './search.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
@@ -45,8 +39,18 @@ export class SearchController {
     required: false,
     description: 'Search strategy (default: hybrid)',
   })
-  @ApiQuery({ name: 'limit', type: Number, required: false, description: 'Max results (default: 10)' })
-  @ApiQuery({ name: 'offset', type: Number, required: false, description: 'Pagination offset (default: 0)' })
+  @ApiQuery({
+    name: 'limit',
+    type: Number,
+    required: false,
+    description: 'Max results (default: 10)',
+  })
+  @ApiQuery({
+    name: 'offset',
+    type: Number,
+    required: false,
+    description: 'Pagination offset (default: 0)',
+  })
   @ApiResponse({ status: 200, description: 'Search results returned successfully' })
   @ApiResponse({ status: 400, description: 'Missing or invalid query parameter' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })

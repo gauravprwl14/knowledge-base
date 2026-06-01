@@ -76,7 +76,9 @@ export class FeatureFlagsService implements OnModuleInit {
         try {
           config = JSON.parse(fs.readFileSync(p, 'utf-8'));
           break;
-        } catch { /* ignore parse errors */ }
+        } catch {
+          /* ignore parse errors */
+        }
       }
     }
 
@@ -87,7 +89,9 @@ export class FeatureFlagsService implements OnModuleInit {
           const local = JSON.parse(fs.readFileSync(p, 'utf-8'));
           config = { ...config, features: { ...config.features, ...local.features } };
           break;
-        } catch { /* ignore parse errors */ }
+        } catch {
+          /* ignore parse errors */
+        }
       }
     }
 
@@ -100,8 +104,14 @@ export class FeatureFlagsService implements OnModuleInit {
       hybridSearch: this.resolveFlag('HYBRID_SEARCH', f.hybridSearch?.enabled ?? false),
       rag: this.resolveFlag('RAG', f.rag?.enabled ?? false),
       graph: this.resolveFlag('GRAPH', f.graph?.enabled ?? false),
-      voiceTranscription: this.resolveFlag('VOICE_TRANSCRIPTION', f.voiceTranscription?.enabled ?? true),
-      googleOAuthLogin: this.resolveFlag('GOOGLE_OAUTH_LOGIN', f.googleOAuthLogin?.enabled ?? false),
+      voiceTranscription: this.resolveFlag(
+        'VOICE_TRANSCRIPTION',
+        f.voiceTranscription?.enabled ?? true,
+      ),
+      googleOAuthLogin: this.resolveFlag(
+        'GOOGLE_OAUTH_LOGIN',
+        f.googleOAuthLogin?.enabled ?? false,
+      ),
       deduplication: this.resolveFlag('DEDUPLICATION', f.deduplication?.enabled ?? true),
       objectStorage: this.resolveFlag('OBJECT_STORAGE', f.objectStorage?.enabled ?? false),
     };

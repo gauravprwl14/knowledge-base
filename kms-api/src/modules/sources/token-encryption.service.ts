@@ -22,8 +22,7 @@ export class TokenEncryptionService {
   private readonly key: Buffer;
 
   constructor() {
-    const secret =
-      process.env.API_KEY_ENCRYPTION_SECRET || 'dev-secret-32-bytes-exactly!!!!!!';
+    const secret = process.env.API_KEY_ENCRYPTION_SECRET || 'dev-secret-32-bytes-exactly!!!!!!';
     this.key = crypto.scryptSync(secret, 'kms-salt', 32);
   }
 

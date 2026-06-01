@@ -60,10 +60,7 @@ export class ApiKeyStrategy extends PassportStrategy(Strategy, 'api-key') {
     const apiKeyRecord = await this.apiKeyRepository.findActiveByHash(keyHash);
 
     if (!apiKeyRecord) {
-      throw ErrorFactory.authentication(
-        ERROR_CODES.AUT.API_KEY_INVALID.code,
-        'Invalid API key',
-      );
+      throw ErrorFactory.authentication(ERROR_CODES.AUT.API_KEY_INVALID.code, 'Invalid API key');
     }
 
     // Check if expired
@@ -93,7 +90,7 @@ export class ApiKeyStrategy extends PassportStrategy(Strategy, 'api-key') {
     // Record API key usage (async, don't wait)
     this.apiKeyRepository
       .recordUsage(apiKeyRecord.id, req.ip)
-      .catch((err) => console.error('Failed to record API key usage:', err));
+      .catch(err => console.error('Failed to record API key usage:', err));
 
     // Return user and API key
     return {

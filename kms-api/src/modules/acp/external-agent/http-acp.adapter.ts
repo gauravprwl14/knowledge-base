@@ -78,14 +78,22 @@ export class HttpAcpAdapter implements IExternalAgentAdapter {
     prompt: string,
     context: AgentContextChunk[] = [],
   ): Promise<void> {
-    this.logger.info('HttpAcpAdapter: sending prompt', { agentSessionId, promptLength: prompt.length });
+    this.logger.info('HttpAcpAdapter: sending prompt', {
+      agentSessionId,
+      promptLength: prompt.length,
+    });
     await this.post(
       `/acp/v1/sessions/${agentSessionId}/prompt`,
       {
         prompt: [
           { type: 'text', text: prompt },
           ...(context.length > 0
-            ? [{ type: 'text', text: `\n\nContext:\n${context.map((c) => c.content).join('\n---\n')}` }]
+            ? [
+                {
+                  type: 'text',
+                  text: `\n\nContext:\n${context.map(c => c.content).join('\n---\n')}`,
+                },
+              ]
             : []),
         ],
       },

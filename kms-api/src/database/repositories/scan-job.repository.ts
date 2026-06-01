@@ -142,10 +142,7 @@ export class ScanJobRepository extends BaseRepository<
    * @returns The updated scan job
    */
   async cancel(jobId: string): Promise<KmsScanJob> {
-    return this.update(
-      { id: jobId },
-      { status: ScanJobStatus.CANCELLED, finishedAt: new Date() },
-    );
+    return this.update({ id: jobId }, { status: ScanJobStatus.CANCELLED, finishedAt: new Date() });
   }
 
   /**

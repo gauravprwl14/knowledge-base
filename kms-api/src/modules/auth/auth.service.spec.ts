@@ -113,7 +113,14 @@ describe('AuthService', () => {
         { provide: UserRepository, useValue: mockUserRepository },
         { provide: ApiKeyRepository, useValue: mockApiKeyRepository },
         { provide: PrismaService, useValue: mockPrismaService },
-        { provide: CacheService, useValue: { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) } },
+        {
+          provide: CacheService,
+          useValue: {
+            get: jest.fn().mockResolvedValue(null),
+            set: jest.fn().mockResolvedValue(undefined),
+            del: jest.fn().mockResolvedValue(undefined),
+          },
+        },
         { provide: getLoggerToken(AuthService.name), useValue: mockLogger },
       ],
     }).compile();
@@ -418,9 +425,11 @@ describe('AuthService', () => {
     it('should throw when the user has reached the API key limit', async () => {
       mockApiKeyRepository.hasReachedKeyLimit.mockResolvedValue(true);
 
-      await expect(service.createApiKey('user-id-1', { name: 'Over Limit' })).rejects.toMatchObject({
-        statusCode: 400,
-      });
+      await expect(service.createApiKey('user-id-1', { name: 'Over Limit' })).rejects.toMatchObject(
+        {
+          statusCode: 400,
+        },
+      );
     });
   });
 

@@ -28,7 +28,7 @@ describe('ListFilesQueryDto — sortBy / sortDir validation', () => {
   describe('sortBy — allowed values', () => {
     it.each(['createdAt', 'updatedAt', 'name', 'sizeBytes'])(
       'passes validation for sortBy="%s"',
-      async (value) => {
+      async value => {
         const errors = await validateDto({ sortBy: value });
 
         expect(errors).toHaveLength(0);
@@ -45,7 +45,7 @@ describe('ListFilesQueryDto — sortBy / sortDir validation', () => {
       const errors = await validateDto({ sortBy: 'invalidField' });
 
       expect(errors.length).toBeGreaterThan(0);
-      const sortByError = errors.find((e) => e.property === 'sortBy');
+      const sortByError = errors.find(e => e.property === 'sortBy');
       expect(sortByError).toBeDefined();
       expect(sortByError!.constraints).toHaveProperty('isIn');
     });
@@ -54,7 +54,7 @@ describe('ListFilesQueryDto — sortBy / sortDir validation', () => {
       const errors = await validateDto({ sortBy: 'id' });
 
       expect(errors.length).toBeGreaterThan(0);
-      const sortByError = errors.find((e) => e.property === 'sortBy');
+      const sortByError = errors.find(e => e.property === 'sortBy');
       expect(sortByError).toBeDefined();
       expect(sortByError!.constraints).toHaveProperty('isIn');
     });
@@ -62,7 +62,7 @@ describe('ListFilesQueryDto — sortBy / sortDir validation', () => {
     it('fails validation for sortBy="userId" (not in allowlist)', async () => {
       const errors = await validateDto({ sortBy: 'userId' });
 
-      const sortByError = errors.find((e) => e.property === 'sortBy');
+      const sortByError = errors.find(e => e.property === 'sortBy');
       expect(sortByError).toBeDefined();
     });
 
@@ -71,7 +71,7 @@ describe('ListFilesQueryDto — sortBy / sortDir validation', () => {
       // Allowing "fileSize" causes PrismaClientValidationError (→ VAL0000) at query time.
       const errors = await validateDto({ sortBy: 'fileSize' });
 
-      const sortByError = errors.find((e) => e.property === 'sortBy');
+      const sortByError = errors.find(e => e.property === 'sortBy');
       expect(sortByError).toBeDefined();
       expect(sortByError!.constraints).toHaveProperty('isIn');
     });
@@ -79,7 +79,7 @@ describe('ListFilesQueryDto — sortBy / sortDir validation', () => {
     it('fails validation for sortBy="" (empty string)', async () => {
       const errors = await validateDto({ sortBy: '' });
 
-      const sortByError = errors.find((e) => e.property === 'sortBy');
+      const sortByError = errors.find(e => e.property === 'sortBy');
       expect(sortByError).toBeDefined();
     });
   });
@@ -89,14 +89,11 @@ describe('ListFilesQueryDto — sortBy / sortDir validation', () => {
   // -------------------------------------------------------------------------
 
   describe('sortDir — allowed values', () => {
-    it.each(['asc', 'desc'])(
-      'passes validation for sortDir="%s"',
-      async (value) => {
-        const errors = await validateDto({ sortDir: value });
+    it.each(['asc', 'desc'])('passes validation for sortDir="%s"', async value => {
+      const errors = await validateDto({ sortDir: value });
 
-        expect(errors).toHaveLength(0);
-      },
-    );
+      expect(errors).toHaveLength(0);
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -108,7 +105,7 @@ describe('ListFilesQueryDto — sortBy / sortDir validation', () => {
       const errors = await validateDto({ sortDir: 'ascending' });
 
       expect(errors.length).toBeGreaterThan(0);
-      const sortDirError = errors.find((e) => e.property === 'sortDir');
+      const sortDirError = errors.find(e => e.property === 'sortDir');
       expect(sortDirError).toBeDefined();
       expect(sortDirError!.constraints).toHaveProperty('isIn');
     });
@@ -116,7 +113,7 @@ describe('ListFilesQueryDto — sortBy / sortDir validation', () => {
     it('fails validation for sortDir="descending" (not in allowlist)', async () => {
       const errors = await validateDto({ sortDir: 'descending' });
 
-      const sortDirError = errors.find((e) => e.property === 'sortDir');
+      const sortDirError = errors.find(e => e.property === 'sortDir');
       expect(sortDirError).toBeDefined();
       expect(sortDirError!.constraints).toHaveProperty('isIn');
     });
@@ -124,21 +121,21 @@ describe('ListFilesQueryDto — sortBy / sortDir validation', () => {
     it('fails validation for sortDir="ASC" (case-sensitive allowlist)', async () => {
       const errors = await validateDto({ sortDir: 'ASC' });
 
-      const sortDirError = errors.find((e) => e.property === 'sortDir');
+      const sortDirError = errors.find(e => e.property === 'sortDir');
       expect(sortDirError).toBeDefined();
     });
 
     it('fails validation for sortDir="DESC" (case-sensitive allowlist)', async () => {
       const errors = await validateDto({ sortDir: 'DESC' });
 
-      const sortDirError = errors.find((e) => e.property === 'sortDir');
+      const sortDirError = errors.find(e => e.property === 'sortDir');
       expect(sortDirError).toBeDefined();
     });
 
     it('fails validation for sortDir="" (empty string)', async () => {
       const errors = await validateDto({ sortDir: '' });
 
-      const sortDirError = errors.find((e) => e.property === 'sortDir');
+      const sortDirError = errors.find(e => e.property === 'sortDir');
       expect(sortDirError).toBeDefined();
     });
   });
@@ -196,7 +193,7 @@ describe('ListFilesQueryDto — sortBy / sortDir validation', () => {
         sortDir: 'desc',
       });
 
-      const propertyNames = errors.map((e) => e.property);
+      const propertyNames = errors.map(e => e.property);
       expect(propertyNames).toContain('sortBy');
       expect(propertyNames).not.toContain('limit');
       expect(propertyNames).not.toContain('sortDir');

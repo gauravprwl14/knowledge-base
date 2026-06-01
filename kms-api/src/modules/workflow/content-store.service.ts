@@ -37,10 +37,7 @@ export class ContentStoreService {
     this.logger = logger.child({ context: ContentStoreService.name });
 
     // Read from env so the path can be overridden per environment
-    this.storePath = this.configService.get<string>(
-      'CONTENT_STORE_PATH',
-      '/tmp/kms-content',
-    );
+    this.storePath = this.configService.get<string>('CONTENT_STORE_PATH', '/tmp/kms-content');
   }
 
   /**

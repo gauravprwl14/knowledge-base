@@ -197,10 +197,7 @@ describe('CollectionsService', () => {
         fileIds: ['file-001', 'file-002'],
       };
       mockRepository.findById.mockResolvedValue(col);
-      mockPrisma.kmsFile.findMany.mockResolvedValue([
-        { id: 'file-001' },
-        { id: 'file-002' },
-      ]);
+      mockPrisma.kmsFile.findMany.mockResolvedValue([{ id: 'file-001' }, { id: 'file-002' }]);
       mockRepository.addFiles.mockResolvedValue(undefined);
 
       await expect(service.addFiles('col-001', 'user-001', dto)).resolves.not.toThrow();

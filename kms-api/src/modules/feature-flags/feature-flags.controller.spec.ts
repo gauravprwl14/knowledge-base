@@ -100,7 +100,10 @@ describe('FeatureFlagsController', () => {
     });
 
     it('returns googleOAuthLogin: true when the flag is enabled', () => {
-      mockFeatureFlagsService.getPublicFlags.mockReturnValue({ ...mockPublicFlags, googleOAuthLogin: true });
+      mockFeatureFlagsService.getPublicFlags.mockReturnValue({
+        ...mockPublicFlags,
+        googleOAuthLogin: true,
+      });
 
       const result = controller.getFeatures() as typeof mockPublicFlags;
 
@@ -108,7 +111,10 @@ describe('FeatureFlagsController', () => {
     });
 
     it('returns googleDrive: false when the flag is disabled', () => {
-      mockFeatureFlagsService.getPublicFlags.mockReturnValue({ ...mockPublicFlags, googleDrive: false });
+      mockFeatureFlagsService.getPublicFlags.mockReturnValue({
+        ...mockPublicFlags,
+        googleDrive: false,
+      });
 
       const result = controller.getFeatures() as typeof mockPublicFlags;
 

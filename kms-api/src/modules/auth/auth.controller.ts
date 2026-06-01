@@ -62,13 +62,9 @@ export class AuthController {
     summary: 'Register new user',
     description: 'Creates a new user account with email and password',
     successStatus: HttpStatus.CREATED,
-    responses: [
-      { status: HttpStatus.CONFLICT, description: 'Email already exists' },
-    ],
+    responses: [{ status: HttpStatus.CONFLICT, description: 'Email already exists' }],
   })
-  async register(
-    @Body(new ZodValidationPipe(registerSchema)) dto: RegisterDto,
-  ) {
+  async register(@Body(new ZodValidationPipe(registerSchema)) dto: RegisterDto) {
     return this.authService.register(dto);
   }
 
@@ -83,9 +79,7 @@ export class AuthController {
     summary: 'User login',
     description: 'Authenticates user and returns JWT tokens',
     responseType: LoginResponseDto,
-    responses: [
-      { status: HttpStatus.UNAUTHORIZED, description: 'Invalid credentials' },
-    ],
+    responses: [{ status: HttpStatus.UNAUTHORIZED, description: 'Invalid credentials' }],
   })
   async login(@Body(new ZodValidationPipe(loginSchema)) dto: LoginDto) {
     return this.authService.login(dto);
@@ -106,9 +100,7 @@ export class AuthController {
       { status: HttpStatus.UNAUTHORIZED, description: 'Invalid or expired refresh token' },
     ],
   })
-  async refresh(
-    @Body(new ZodValidationPipe(refreshTokenSchema)) dto: RefreshTokenDto,
-  ) {
+  async refresh(@Body(new ZodValidationPipe(refreshTokenSchema)) dto: RefreshTokenDto) {
     return this.authService.refreshToken(dto);
   }
 
@@ -122,9 +114,7 @@ export class AuthController {
   @ApiEndpoint({
     summary: 'Change password',
     description: 'Changes the password for the authenticated user',
-    responses: [
-      { status: HttpStatus.UNAUTHORIZED, description: 'Invalid current password' },
-    ],
+    responses: [{ status: HttpStatus.UNAUTHORIZED, description: 'Invalid current password' }],
   })
   async changePassword(
     @CurrentUser('id') userId: string,
@@ -145,9 +135,7 @@ export class AuthController {
   @ApiEndpoint({
     summary: 'Logout',
     description: 'Invalidates the refresh token(s) for the authenticated user',
-    responses: [
-      { status: HttpStatus.UNAUTHORIZED, description: 'Not authenticated' },
-    ],
+    responses: [{ status: HttpStatus.UNAUTHORIZED, description: 'Not authenticated' }],
   })
   async logout(
     @CurrentUser('id') userId: string,

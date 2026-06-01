@@ -15,13 +15,7 @@
  * the global prefix is applied in `main.ts`.
  */
 
-import {
-  Controller,
-  Get,
-  Param,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import {
   ApiTags,
   ApiBearerAuth,
@@ -81,7 +75,7 @@ export class GraphController {
   @ApiOperation({
     summary: 'List top entities for the authenticated user',
     description:
-      'Returns the N most-connected entities in the user\'s knowledge graph, ' +
+      "Returns the N most-connected entities in the user's knowledge graph, " +
       'ordered by the number of files that mention them. ' +
       'Returns an empty list (not 404) when the graph is not yet populated.',
   })
@@ -142,7 +136,11 @@ export class GraphController {
     description: 'Entity ID (kms_id or Neo4j property id)',
     example: 'ent-abc123',
   })
-  @ApiResponse({ status: 200, description: 'Entity neighbourhood (may be empty)', type: GraphRelated })
+  @ApiResponse({
+    status: 200,
+    description: 'Entity neighbourhood (may be empty)',
+    type: GraphRelated,
+  })
   @ApiResponse({ status: 401, description: 'Unauthorized — missing or invalid JWT' })
   @ApiResponse({ status: 502, description: 'Neo4j query failed (KBGRP0001)' })
   async getEntityRelated(
@@ -202,9 +200,8 @@ export class GraphController {
   ): Promise<GraphNeighbors> {
     // Parse optional depth — stored for forward-compatibility but not yet used.
     const parsedDepth = depth ? parseInt(depth, 10) : undefined;
-    const safeDepth = parsedDepth !== undefined && Number.isFinite(parsedDepth)
-      ? parsedDepth
-      : undefined;
+    const safeDepth =
+      parsedDepth !== undefined && Number.isFinite(parsedDepth) ? parsedDepth : undefined;
 
     return this.graphService.getFileNeighbors(userId, fileId, safeDepth);
   }
@@ -231,7 +228,7 @@ export class GraphController {
     summary: 'Find the shortest path between two entities',
     description:
       'Uses Neo4j shortestPath to find the conceptual connection between two ' +
-      'entities through the user\'s knowledge graph. ' +
+      "entities through the user's knowledge graph. " +
       'Returns `{ nodes: [], length: 0 }` (not 404) when no path exists.',
   })
   @ApiQuery({

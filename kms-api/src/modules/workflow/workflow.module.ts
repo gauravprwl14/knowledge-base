@@ -37,9 +37,9 @@ import { ContentStoreService } from './content-store.service';
   ],
   controllers: [WorkflowController],
   providers: [
-    WorkflowService,           // job creation, status look-up, async scheduling
-    WorkflowProcessorService,  // pipeline execution: extract → summarise → store
-    ContentStoreService,       // YAML-frontmatted markdown persistence to disk
+    WorkflowService, // job creation, status look-up, async scheduling
+    WorkflowProcessorService, // pipeline execution: extract → summarise → store
+    ContentStoreService, // YAML-frontmatted markdown persistence to disk
   ],
   // Export WorkflowService so other modules can queue workflow jobs programmatically
   exports: [WorkflowService],

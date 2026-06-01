@@ -296,7 +296,10 @@ describe('ContentChatService', () => {
     it('saves assistant response to DB after stream completes', async () => {
       mockAnthropicStream.mockReturnValue(
         (async function* () {
-          yield { type: 'content_block_delta', delta: { type: 'text_delta', text: 'The answer is 42' } };
+          yield {
+            type: 'content_block_delta',
+            delta: { type: 'text_delta', text: 'The answer is 42' },
+          };
         })(),
       );
 
@@ -306,7 +309,7 @@ describe('ContentChatService', () => {
       // Two calls: first for the user message, second for the assistant response
       const calls = prismaContentChatMessageCreate.mock.calls;
       expect(calls.length).toBe(2);
-      const assistantCall = calls.find((c) => c[0].data.role === 'assistant');
+      const assistantCall = calls.find(c => c[0].data.role === 'assistant');
       expect(assistantCall).toBeDefined();
       expect(assistantCall![0].data.content).toBe('The answer is 42');
     });
@@ -368,9 +371,7 @@ describe('ContentChatService', () => {
 
     it('throws KBCNT0005 when piece exists but belongs to a different job', async () => {
       // Piece exists but its jobId does not match the requested jobId
-      prismaContentPieceFindUnique.mockResolvedValue(
-        makePiece({ jobId: 'job-other' }),
-      );
+      prismaContentPieceFindUnique.mockResolvedValue(makePiece({ jobId: 'job-other' }));
 
       const gen = service.streamChat('job-001', 'piece-001', 'hello', 'user-001');
       await expect(gen.next()).rejects.toMatchObject({
@@ -394,7 +395,7 @@ describe('ContentChatService', () => {
       expect(chunks).toContain('[ERROR] Generation failed');
       // Only the user message should have been saved (not the assistant response)
       const assistantSaveCalls = prismaContentChatMessageCreate.mock.calls.filter(
-        (c) => c[0].data.role === 'assistant',
+        c => c[0].data.role === 'assistant',
       );
       expect(assistantSaveCalls.length).toBe(0);
     });
@@ -408,7 +409,12 @@ describe('ContentChatService', () => {
     it('returns messages ordered by created_at ASC', async () => {
       const messages = [
         makeMessage({ id: 'msg-001', createdAt: new Date('2026-01-01T10:00:00Z') }),
-        makeMessage({ id: 'msg-002', role: 'assistant', content: 'Sure!', createdAt: new Date('2026-01-01T10:01:00Z') }),
+        makeMessage({
+          id: 'msg-002',
+          role: 'assistant',
+          content: 'Sure!',
+          createdAt: new Date('2026-01-01T10:01:00Z'),
+        }),
       ];
       prismaContentChatMessageFindMany.mockResolvedValue(messages);
 
@@ -424,9 +430,9 @@ describe('ContentChatService', () => {
     it('throws 403 when job belongs to different user', async () => {
       prismaContentJobFindUnique.mockResolvedValue(makeJob({ userId: 'user-999' }));
 
-      await expect(
-        service.getChatHistory('job-001', null, 'user-001'),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(service.getChatHistory('job-001', null, 'user-001')).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
     it('returns empty array when no messages exist (not an error)', async () => {
@@ -439,9 +445,7 @@ describe('ContentChatService', () => {
     it('throws KBCNT0001 when job not found', async () => {
       prismaContentJobFindUnique.mockResolvedValue(null);
 
-      await expect(
-        service.getChatHistory('job-999', null, 'user-001'),
-      ).rejects.toMatchObject({
+      await expect(service.getChatHistory('job-999', null, 'user-001')).rejects.toMatchObject({
         code: ERROR_CODES.CNT.JOB_NOT_FOUND.code,
       });
     });

@@ -11,13 +11,7 @@ import {
   HttpStatus,
   ParseUUIDPipe,
 } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
-  ApiParam,
-} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
 import { TagsService, TagResponse } from './tags.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CreateTagDto } from './dto/create-tag.dto';
@@ -95,10 +89,7 @@ export class TagsController {
   @ApiParam({ name: 'id', type: String, description: 'Tag UUID' })
   @ApiResponse({ status: 204, description: 'Tag deleted' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async deleteTag(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Request() req: any,
-  ): Promise<void> {
+  async deleteTag(@Param('id', ParseUUIDPipe) id: string, @Request() req: any): Promise<void> {
     await this.tagsService.deleteTag(id, req.user.id);
   }
 
@@ -178,10 +169,7 @@ export class TagsController {
   @ApiResponse({ status: 400, description: 'Validation error' })
   @ApiResponse({ status: 404, description: 'Tag not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async bulkTagFiles(
-    @Body() dto: BulkTagDto,
-    @Request() req: any,
-  ): Promise<{ tagged: number }> {
+  async bulkTagFiles(@Body() dto: BulkTagDto, @Request() req: any): Promise<{ tagged: number }> {
     return this.tagsService.bulkTagFiles(dto.fileIds, dto.tagId, req.user.id);
   }
 }

@@ -218,9 +218,9 @@ describe('ContentPiecesService', () => {
 
       const dto: UpdateContentPieceDto = { content: 'Content', version: 1 };
 
-      await expect(
-        service.updatePiece('missing-piece', dto, 'user-001'),
-      ).rejects.toBeInstanceOf(AppError);
+      await expect(service.updatePiece('missing-piece', dto, 'user-001')).rejects.toBeInstanceOf(
+        AppError,
+      );
 
       try {
         await service.updatePiece('missing-piece', dto, 'user-001');
@@ -264,9 +264,7 @@ describe('ContentPiecesService', () => {
       const piece = makePiece({ isActive: false });
       prismaContentPieceFindUnique.mockResolvedValue(piece);
       // $transaction receives an array of Prisma operations — mock it to resolve
-      prismaTransaction.mockImplementation(async (ops: Promise<unknown>[]) =>
-        Promise.all(ops),
-      );
+      prismaTransaction.mockImplementation(async (ops: Promise<unknown>[]) => Promise.all(ops));
       prismaContentPieceUpdateMany.mockResolvedValue({ count: 1 });
       prismaContentPieceUpdate.mockResolvedValue({ ...piece, isActive: true });
 
@@ -284,9 +282,7 @@ describe('ContentPiecesService', () => {
     it('sets is_active=false on ALL other same-platform pieces first', async () => {
       const piece = makePiece();
       prismaContentPieceFindUnique.mockResolvedValue(piece);
-      prismaTransaction.mockImplementation(async (ops: Promise<unknown>[]) =>
-        Promise.all(ops),
-      );
+      prismaTransaction.mockImplementation(async (ops: Promise<unknown>[]) => Promise.all(ops));
       prismaContentPieceUpdateMany.mockResolvedValue({ count: 3 });
       prismaContentPieceUpdate.mockResolvedValue({ ...piece, isActive: true });
 

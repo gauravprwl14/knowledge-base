@@ -14,7 +14,9 @@ import { SourceType, SourceStatus } from '@prisma/client';
 // Top-level googleapis mock (must be top-level — jest.mock is hoisted)
 // ---------------------------------------------------------------------------
 
-const mockGenerateAuthUrl = jest.fn().mockReturnValue('https://accounts.google.com/o/oauth2/auth?state=user-uuid-001');
+const mockGenerateAuthUrl = jest
+  .fn()
+  .mockReturnValue('https://accounts.google.com/o/oauth2/auth?state=user-uuid-001');
 const mockGetToken = jest.fn();
 const mockSetCredentials = jest.fn();
 const mockRefreshAccessToken = jest.fn();
@@ -152,8 +154,21 @@ describe('SourcesService', () => {
       providers: [
         SourcesService,
         { provide: SourceRepository, useValue: mockSourceRepo },
-        { provide: ScanJobRepository, useValue: { create: jest.fn(), findById: jest.fn(), update: jest.fn(), findActiveBySourceId: jest.fn(), createJob: jest.fn(), findBySourceId: jest.fn() } },
-        { provide: ScanJobPublisher, useValue: { publishScanJob: jest.fn().mockResolvedValue(undefined) } },
+        {
+          provide: ScanJobRepository,
+          useValue: {
+            create: jest.fn(),
+            findById: jest.fn(),
+            update: jest.fn(),
+            findActiveBySourceId: jest.fn(),
+            createJob: jest.fn(),
+            findBySourceId: jest.fn(),
+          },
+        },
+        {
+          provide: ScanJobPublisher,
+          useValue: { publishScanJob: jest.fn().mockResolvedValue(undefined) },
+        },
         { provide: PrismaService, useValue: mockPrisma },
         { provide: TokenEncryptionService, useValue: mockTokenEncryption },
         { provide: getLoggerToken(SourcesService.name), useValue: mockLogger },
@@ -260,7 +275,10 @@ describe('SourcesService', () => {
       mockGetToken.mockResolvedValue({ tokens: { access_token: 'acc', refresh_token: 'ref' } });
       mockDriveAboutGet.mockResolvedValue({ data: { user: { emailAddress: 'user@example.com' } } });
       mockSourceRepo.findFirst.mockResolvedValue(mockGdriveSource);
-      mockSourceRepo.update.mockResolvedValue({ ...mockGdriveSource, status: SourceStatus.CONNECTED });
+      mockSourceRepo.update.mockResolvedValue({
+        ...mockGdriveSource,
+        status: SourceStatus.CONNECTED,
+      });
 
       const result = await service.handleGoogleCallback('auth-code', userId);
 
@@ -291,7 +309,11 @@ describe('SourcesService', () => {
   describe('disconnectSource', () => {
     it('sets status DISCONNECTED, clears encryptedTokens, returns empty object', async () => {
       mockSourceRepo.findByIdAndUserId.mockResolvedValue(mockGdriveSource);
-      mockSourceRepo.update.mockResolvedValue({ ...mockGdriveSource, status: SourceStatus.DISCONNECTED, encryptedTokens: null });
+      mockSourceRepo.update.mockResolvedValue({
+        ...mockGdriveSource,
+        status: SourceStatus.DISCONNECTED,
+        encryptedTokens: null,
+      });
 
       const result = await service.disconnectSource(sourceId, userId, false);
 
@@ -329,7 +351,9 @@ describe('SourcesService', () => {
 
     it('throws AppError 404 for source owned by different user', async () => {
       mockSourceRepo.findByIdAndUserId.mockResolvedValue(null);
-      await expect(service.disconnectSource(sourceId, 'other-user', false)).rejects.toThrow(AppError);
+      await expect(service.disconnectSource(sourceId, 'other-user', false)).rejects.toThrow(
+        AppError,
+      );
     });
   });
 
@@ -352,7 +376,11 @@ describe('SourcesService', () => {
 
     beforeEach(() => {
       mockSourceRepo.findByIdAndUserId.mockResolvedValue(mockGdriveSource);
-      mockSourceRepo.update.mockResolvedValue({ ...mockGdriveSource, status: SourceStatus.DISCONNECTED, encryptedTokens: null });
+      mockSourceRepo.update.mockResolvedValue({
+        ...mockGdriveSource,
+        status: SourceStatus.DISCONNECTED,
+        encryptedTokens: null,
+      });
       mockPrisma.kmsFile.count.mockResolvedValue(2);
       mockPrisma.kmsClearJob.create.mockResolvedValue(clearJob);
       // runClearJob internals — resolve immediately so the fire-and-forget doesn't leak
@@ -441,7 +469,7 @@ describe('SourcesService', () => {
 
       await service.disconnectSource(sourceId, userId, true);
       // Give the background job a tick to start
-      await new Promise((r) => setImmediate(r));
+      await new Promise(r => setImmediate(r));
 
       expect(fetchMock).toHaveBeenCalledWith(
         expect.stringContaining('/collections/kms_chunks/points/delete'),
@@ -529,7 +557,10 @@ describe('SourcesService', () => {
     });
 
     it('throws AppError 404 when source has no encrypted tokens', async () => {
-      mockSourceRepo.findByIdAndUserId.mockResolvedValue({ ...mockGdriveSource, encryptedTokens: null });
+      mockSourceRepo.findByIdAndUserId.mockResolvedValue({
+        ...mockGdriveSource,
+        encryptedTokens: null,
+      });
       await expect(service.getDecryptedTokens(sourceId, userId)).rejects.toThrow(AppError);
     });
   });
@@ -635,7 +666,10 @@ describe('SourcesService', () => {
 
     it('reconnects existing vault at the same path', async () => {
       mockSourceRepo.findFirst.mockResolvedValue(mockObsidianSource);
-      mockSourceRepo.update.mockResolvedValue({ ...mockObsidianSource, status: SourceStatus.CONNECTED });
+      mockSourceRepo.update.mockResolvedValue({
+        ...mockObsidianSource,
+        status: SourceStatus.CONNECTED,
+      });
 
       const result = await service.registerObsidianVault(userId, '/data/vault');
 
@@ -647,7 +681,10 @@ describe('SourcesService', () => {
     });
 
     it('creates a new vault source even when an existing source is at a different path', async () => {
-      const differentVault = { ...mockObsidianSource, metadata: { path: '/other/vault', vaultPath: '/other/vault' } };
+      const differentVault = {
+        ...mockObsidianSource,
+        metadata: { path: '/other/vault', vaultPath: '/other/vault' },
+      };
       mockSourceRepo.findFirst.mockResolvedValue(differentVault);
       mockSourceRepo.create.mockResolvedValue(mockObsidianSource);
 
@@ -665,6 +702,288 @@ describe('SourcesService', () => {
       expect(mockSourceRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({ displayName: 'vault' }),
       );
+    });
+  });
+
+  // ─── refreshExpiringGoogleDriveTokens ──────────────────────────────────────
+
+  describe('refreshExpiringGoogleDriveTokens', () => {
+    /** Helper: build a mock KmsSource with the given tokens encrypted. */
+    function makeGDriveSource(overrides: Partial<typeof mockGdriveSource> = {}) {
+      return { ...mockGdriveSource, ...overrides };
+    }
+
+    beforeEach(() => {
+      // Each test starts with a clean mock state
+      jest.clearAllMocks();
+    });
+
+    it('logs and returns early when no active Google Drive sources exist', async () => {
+      mockPrisma.kmsFile.findMany = jest.fn(); // not called
+      // @ts-expect-error — dynamic mock not in the type
+      mockPrisma.kmsSource = { findMany: jest.fn().mockResolvedValue([]) };
+
+      await (service as any).refreshExpiringGoogleDriveTokens();
+
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        {},
+        'oauth_token_refresh_cron_no_sources',
+      );
+    });
+
+    it('skips sources with no encryptedTokens', async () => {
+      const sourceWithoutTokens = makeGDriveSource({ encryptedTokens: null as unknown as string });
+      // @ts-expect-error — dynamic mock
+      mockPrisma.kmsSource = {
+        findMany: jest.fn().mockResolvedValue([sourceWithoutTokens]),
+      };
+
+      await (service as any).refreshExpiringGoogleDriveTokens();
+
+      // update should NOT be called — no tokens to refresh
+      expect(mockSourceRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('skips a source whose access token is still valid (>5 min remaining)', async () => {
+      const futureExpiry = Date.now() + 10 * 60 * 1000; // 10 minutes from now
+      const tokenPayload = JSON.stringify({ access_token: 'valid-tok', expiry_date: futureExpiry, refresh_token: 'ref' });
+      mockTokenEncryption.decrypt.mockReturnValue(tokenPayload);
+
+      const source = makeGDriveSource({ encryptedTokens: 'encrypted-tokens' });
+      // @ts-expect-error
+      mockPrisma.kmsSource = { findMany: jest.fn().mockResolvedValue([source]) };
+
+      await (service as any).refreshExpiringGoogleDriveTokens();
+
+      expect(mockSourceRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('refreshes a token that expires within 5 minutes and persists new credentials', async () => {
+      // Token expiring in 2 minutes — inside the 5-minute buffer
+      const nearExpiry = Date.now() + 2 * 60 * 1000;
+      const tokenPayload = JSON.stringify({
+        access_token: 'old-tok',
+        refresh_token: 'ref-tok',
+        expiry_date: nearExpiry,
+      });
+      mockTokenEncryption.decrypt.mockReturnValue(tokenPayload);
+      mockTokenEncryption.encrypt.mockReturnValue('new-encrypted-tokens');
+      mockRefreshAccessToken.mockResolvedValue({
+        credentials: { access_token: 'new-tok', expiry_date: Date.now() + 3600000 },
+      });
+      mockSourceRepo.update.mockResolvedValue({ ...mockGdriveSource });
+
+      const source = makeGDriveSource({ encryptedTokens: 'encrypted-tokens' });
+      // @ts-expect-error
+      mockPrisma.kmsSource = { findMany: jest.fn().mockResolvedValue([source]) };
+
+      await (service as any).refreshExpiringGoogleDriveTokens();
+
+      expect(mockRefreshAccessToken).toHaveBeenCalledTimes(1);
+      expect(mockTokenEncryption.encrypt).toHaveBeenCalled();
+      expect(mockSourceRepo.update).toHaveBeenCalledWith(
+        { id: sourceId },
+        { encryptedTokens: 'new-encrypted-tokens' },
+      );
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceId }),
+        'oauth_token_refreshed_ok',
+      );
+    });
+
+    it('refreshes a token with no expiry_date (refresh_token-only credential)', async () => {
+      // No expiry_date means we always refresh
+      const tokenPayload = JSON.stringify({ access_token: 'old-tok', refresh_token: 'ref-tok' });
+      mockTokenEncryption.decrypt.mockReturnValue(tokenPayload);
+      mockTokenEncryption.encrypt.mockReturnValue('new-encrypted-tokens');
+      mockRefreshAccessToken.mockResolvedValue({
+        credentials: { access_token: 'new-tok' },
+      });
+      mockSourceRepo.update.mockResolvedValue({ ...mockGdriveSource });
+
+      const source = makeGDriveSource({ encryptedTokens: 'encrypted-tokens' });
+      // @ts-expect-error
+      mockPrisma.kmsSource = { findMany: jest.fn().mockResolvedValue([source]) };
+
+      await (service as any).refreshExpiringGoogleDriveTokens();
+
+      expect(mockRefreshAccessToken).toHaveBeenCalledTimes(1);
+      expect(mockSourceRepo.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('logs an error for a source whose refresh fails but continues processing other sources', async () => {
+      const nearExpiry = Date.now() + 2 * 60 * 1000;
+      const tokenPayload = JSON.stringify({
+        access_token: 'old-tok',
+        refresh_token: 'ref-tok',
+        expiry_date: nearExpiry,
+      });
+      mockTokenEncryption.decrypt.mockReturnValue(tokenPayload);
+
+      // Simulate a refresh failure for the first source
+      mockRefreshAccessToken.mockRejectedValueOnce(new Error('Token revoked by user'));
+
+      const source = makeGDriveSource({ encryptedTokens: 'encrypted-tokens' });
+      // @ts-expect-error
+      mockPrisma.kmsSource = { findMany: jest.fn().mockResolvedValue([source]) };
+
+      // Should NOT throw — errors are caught per-source
+      await expect(
+        (service as any).refreshExpiringGoogleDriveTokens(),
+      ).resolves.toBeUndefined();
+
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceId, error: expect.stringContaining('revoked') }),
+        'oauth_token_refresh_failed',
+      );
+    });
+
+    it('skips a source with no refresh_token and warns', async () => {
+      const nearExpiry = Date.now() + 2 * 60 * 1000;
+      const tokenPayload = JSON.stringify({ access_token: 'old-tok', expiry_date: nearExpiry });
+      // No refresh_token — cannot refresh
+      mockTokenEncryption.decrypt.mockReturnValue(tokenPayload);
+
+      const source = makeGDriveSource({ encryptedTokens: 'encrypted-tokens' });
+      // @ts-expect-error
+      mockPrisma.kmsSource = { findMany: jest.fn().mockResolvedValue([source]) };
+
+      await (service as any).refreshExpiringGoogleDriveTokens();
+
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceId }),
+        'oauth_token_refresh_skipped_no_refresh_token',
+      );
+      expect(mockSourceRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('logs a DB query error and returns early without processing sources', async () => {
+      // @ts-expect-error
+      mockPrisma.kmsSource = {
+        findMany: jest.fn().mockRejectedValue(new Error('Connection timeout')),
+      };
+
+      await expect(
+        (service as any).refreshExpiringGoogleDriveTokens(),
+      ).resolves.toBeUndefined();
+
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ error: expect.stringContaining('timeout') }),
+        'oauth_token_refresh_cron_db_query_failed',
+      );
+    });
+  });
+
+  // ─── getFolderTree ──────────────────────────────────────────────────────────
+
+  describe('getFolderTree', () => {
+    /** Helper: build a minimal file row for tree tests */
+    function makeRow(overrides: Record<string, unknown> = {}) {
+      return {
+        id: `file-${Math.random().toString(36).slice(2)}`,
+        externalId: `ext-${Math.random().toString(36).slice(2)}`,
+        name: 'Item',
+        isFolder: false,
+        isGAppsFile: false,
+        mimeType: 'application/pdf',
+        webViewLink: null,
+        parentFolderId: null,
+        ...overrides,
+      };
+    }
+
+    it('throws AppError 404 when source is not found', async () => {
+      mockSourceRepo.findByIdAndUserId.mockResolvedValue(null);
+      // @ts-expect-error
+      mockPrisma.kmsFile = { findMany: jest.fn() };
+
+      await expect(service.getFolderTree('missing-src', userId)).rejects.toThrow(AppError);
+    });
+
+    it('returns an empty tree when the source has no files', async () => {
+      mockSourceRepo.findByIdAndUserId.mockResolvedValue(mockGdriveSource);
+      // @ts-expect-error
+      mockPrisma.kmsFile = { findMany: jest.fn().mockResolvedValue([]) };
+
+      const result = await service.getFolderTree(sourceId, userId);
+      expect(result.tree).toEqual([]);
+    });
+
+    it('returns root-level files that have no parentFolderId', async () => {
+      mockSourceRepo.findByIdAndUserId.mockResolvedValue(mockGdriveSource);
+      const file = makeRow({ externalId: 'ext-f1', name: 'report.pdf', isFolder: false });
+      // @ts-expect-error
+      mockPrisma.kmsFile = { findMany: jest.fn().mockResolvedValue([file]) };
+
+      const result = await service.getFolderTree(sourceId, userId);
+
+      // Files without a parent are root-level nodes
+      expect(result.tree).toHaveLength(1);
+      expect(result.tree[0].name).toBe('report.pdf');
+    });
+
+    it('nests a file as fileCount on its parent folder', async () => {
+      mockSourceRepo.findByIdAndUserId.mockResolvedValue(mockGdriveSource);
+
+      const folder = makeRow({
+        externalId: 'folder-ext-1',
+        name: 'My Folder',
+        isFolder: true,
+        parentFolderId: null,
+      });
+      const file = makeRow({
+        externalId: 'file-ext-1',
+        name: 'doc.pdf',
+        isFolder: false,
+        parentFolderId: 'folder-ext-1',
+      });
+      // @ts-expect-error
+      mockPrisma.kmsFile = { findMany: jest.fn().mockResolvedValue([folder, file]) };
+
+      const result = await service.getFolderTree(sourceId, userId);
+
+      expect(result.tree).toHaveLength(1);
+      expect(result.tree[0].externalId).toBe('folder-ext-1');
+      // File is counted, not listed as a child node
+      expect(result.tree[0].fileCount).toBe(1);
+      expect(result.tree[0].children).toHaveLength(0);
+    });
+
+    it('nests sub-folders under their parent folder', async () => {
+      mockSourceRepo.findByIdAndUserId.mockResolvedValue(mockGdriveSource);
+
+      const parent = makeRow({ externalId: 'parent-ext', name: 'Parent', isFolder: true });
+      const child = makeRow({
+        externalId: 'child-ext',
+        name: 'Child',
+        isFolder: true,
+        parentFolderId: 'parent-ext',
+      });
+      // @ts-expect-error
+      mockPrisma.kmsFile = { findMany: jest.fn().mockResolvedValue([parent, child]) };
+
+      const result = await service.getFolderTree(sourceId, userId);
+
+      expect(result.tree).toHaveLength(1);
+      expect(result.tree[0].children).toHaveLength(1);
+      expect(result.tree[0].children[0].externalId).toBe('child-ext');
+    });
+
+    it('treats files with an unknown parent as root nodes', async () => {
+      mockSourceRepo.findByIdAndUserId.mockResolvedValue(mockGdriveSource);
+      // parentFolderId references a Drive ID not in the result set (e.g. Drive root)
+      const orphan = makeRow({
+        externalId: 'orphan-ext',
+        name: 'orphan.pdf',
+        isFolder: false,
+        parentFolderId: 'drive-root-id-not-synced',
+      });
+      // @ts-expect-error
+      mockPrisma.kmsFile = { findMany: jest.fn().mockResolvedValue([orphan]) };
+
+      const result = await service.getFolderTree(sourceId, userId);
+      expect(result.tree).toHaveLength(1);
+      expect(result.tree[0].externalId).toBe('orphan-ext');
     });
   });
 });

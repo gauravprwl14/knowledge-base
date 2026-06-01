@@ -33,9 +33,7 @@ export class UsersController {
       { status: HttpStatus.NOT_FOUND, description: 'User not found' },
     ],
   })
-  async getMe(
-    @CurrentUser('id') userId: string,
-  ): Promise<UserProfileResponseDto> {
+  async getMe(@CurrentUser('id') userId: string): Promise<UserProfileResponseDto> {
     return this.usersService.getProfile(userId);
   }
 }

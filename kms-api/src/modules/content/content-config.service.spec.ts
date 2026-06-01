@@ -233,13 +233,13 @@ describe('ContentConfigService', () => {
       await service.updateConfig('user-001', dto);
 
       // The stored value should NOT be the raw key — it must be encrypted
-      const allStoredValues = capturedUpdateData.flatMap((d) =>
-        Object.values(d).filter((v) => typeof v === 'string'),
+      const allStoredValues = capturedUpdateData.flatMap(d =>
+        Object.values(d).filter(v => typeof v === 'string'),
       );
       expect(allStoredValues).not.toContain(rawKey);
 
       // The encrypted value should be present and be a non-empty base64-ish string
-      const encryptedValues = capturedUpdateData.flatMap((d) => {
+      const encryptedValues = capturedUpdateData.flatMap(d => {
         const v = (d as Record<string, unknown>).hashnodeApiKeyEncrypted;
         return v !== undefined ? [v] : [];
       });

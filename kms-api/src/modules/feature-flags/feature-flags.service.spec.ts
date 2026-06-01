@@ -31,8 +31,8 @@ describe('FeatureFlagsService', () => {
     jest.clearAllMocks();
     // Clean up env overrides
     Object.keys(process.env)
-      .filter((k) => k.startsWith('KMS_FEATURE_'))
-      .forEach((k) => delete process.env[k]);
+      .filter(k => k.startsWith('KMS_FEATURE_'))
+      .forEach(k => delete process.env[k]);
   });
 
   describe('isEnabled', () => {

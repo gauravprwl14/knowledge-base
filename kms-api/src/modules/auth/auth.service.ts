@@ -73,7 +73,16 @@ export class AuthService {
     // Check if email already exists
     const existingUser = await this.userRepository.findByEmail(dto.email);
     if (existingUser) {
-      this.logger.info({ audit: true, event: 'auth.register', email: dto.email, success: false, reason: 'email_already_exists' }, 'AUTH AUDIT');
+      this.logger.info(
+        {
+          audit: true,
+          event: 'auth.register',
+          email: dto.email,
+          success: false,
+          reason: 'email_already_exists',
+        },
+        'AUTH AUDIT',
+      );
       throw ErrorFactory.conflict('User', dto.email);
     }
 
@@ -94,7 +103,10 @@ export class AuthService {
       emailVerifiedAt: new Date(),
     });
 
-    this.logger.info({ audit: true, event: 'auth.register', userId: user.id, email: user.email, success: true }, 'AUTH AUDIT');
+    this.logger.info(
+      { audit: true, event: 'auth.register', userId: user.id, email: user.email, success: true },
+      'AUTH AUDIT',
+    );
 
     // Remove password hash from response
     const { passwordHash: _, ...userWithoutPassword } = user;
@@ -107,11 +119,29 @@ export class AuthService {
    * @returns Auth tokens and user info
    */
   @Trace({ name: 'auth.login' })
-  async login(dto: LoginDto): Promise<{ tokens: AuthTokens; user: { id: string; email: string; firstName: string | null; lastName: string | null; role: string } }> {
+  async login(dto: LoginDto): Promise<{
+    tokens: AuthTokens;
+    user: {
+      id: string;
+      email: string;
+      firstName: string | null;
+      lastName: string | null;
+      role: string;
+    };
+  }> {
     const user = await this.userRepository.findByEmail(dto.email);
 
     if (!user || !user.passwordHash) {
-      this.logger.info({ audit: true, event: 'auth.login', email: dto.email, success: false, reason: 'invalid_credentials' }, 'AUTH AUDIT');
+      this.logger.info(
+        {
+          audit: true,
+          event: 'auth.login',
+          email: dto.email,
+          success: false,
+          reason: 'invalid_credentials',
+        },
+        'AUTH AUDIT',
+      );
       throw ErrorFactory.authentication(
         ERROR_CODES.AUT.INVALID_CREDENTIALS.code,
         'Invalid email or password',
@@ -120,10 +150,18 @@ export class AuthService {
 
     // Check if account is locked
     if (user.lockedUntil && user.lockedUntil > new Date()) {
-      const remainingMinutes = Math.ceil(
-        (user.lockedUntil.getTime() - Date.now()) / (1000 * 60),
+      const remainingMinutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / (1000 * 60));
+      this.logger.info(
+        {
+          audit: true,
+          event: 'auth.login',
+          userId: user.id,
+          email: dto.email,
+          success: false,
+          reason: 'account_locked',
+        },
+        'AUTH AUDIT',
       );
-      this.logger.info({ audit: true, event: 'auth.login', userId: user.id, email: dto.email, success: false, reason: 'account_locked' }, 'AUTH AUDIT');
       throw ErrorFactory.authentication(
         ERROR_CODES.AUT.ACCOUNT_LOCKED.code,
         `Account locked. Try again in ${remainingMinutes} minutes`,
@@ -144,14 +182,34 @@ export class AuthService {
       );
 
       if (shouldLock) {
-        this.logger.info({ audit: true, event: 'auth.login', userId: user.id, email: dto.email, success: false, reason: 'account_locked' }, 'AUTH AUDIT');
+        this.logger.info(
+          {
+            audit: true,
+            event: 'auth.login',
+            userId: user.id,
+            email: dto.email,
+            success: false,
+            reason: 'account_locked',
+          },
+          'AUTH AUDIT',
+        );
         throw ErrorFactory.authentication(
           ERROR_CODES.AUT.ACCOUNT_LOCKED.code,
           `Account locked due to too many failed attempts. Try again in ${AUTH.ACCOUNT_LOCK_DURATION_MINUTES} minutes`,
         );
       }
 
-      this.logger.info({ audit: true, event: 'auth.login', userId: user.id, email: dto.email, success: false, reason: 'invalid_credentials' }, 'AUTH AUDIT');
+      this.logger.info(
+        {
+          audit: true,
+          event: 'auth.login',
+          userId: user.id,
+          email: dto.email,
+          success: false,
+          reason: 'invalid_credentials',
+        },
+        'AUTH AUDIT',
+      );
       throw ErrorFactory.authentication(
         ERROR_CODES.AUT.INVALID_CREDENTIALS.code,
         'Invalid email or password',
@@ -161,20 +219,50 @@ export class AuthService {
     // Check account status
     if (user.status !== UserStatus.ACTIVE) {
       if (user.status === UserStatus.PENDING_VERIFICATION) {
-        this.logger.info({ audit: true, event: 'auth.login', userId: user.id, email: dto.email, success: false, reason: 'account_not_verified' }, 'AUTH AUDIT');
+        this.logger.info(
+          {
+            audit: true,
+            event: 'auth.login',
+            userId: user.id,
+            email: dto.email,
+            success: false,
+            reason: 'account_not_verified',
+          },
+          'AUTH AUDIT',
+        );
         throw ErrorFactory.authentication(
           ERROR_CODES.AUT.ACCOUNT_NOT_VERIFIED.code,
           'Please verify your email before logging in',
         );
       }
       if (user.status === UserStatus.SUSPENDED) {
-        this.logger.info({ audit: true, event: 'auth.login', userId: user.id, email: dto.email, success: false, reason: 'account_suspended' }, 'AUTH AUDIT');
+        this.logger.info(
+          {
+            audit: true,
+            event: 'auth.login',
+            userId: user.id,
+            email: dto.email,
+            success: false,
+            reason: 'account_suspended',
+          },
+          'AUTH AUDIT',
+        );
         throw ErrorFactory.authentication(
           ERROR_CODES.AUT.ACCOUNT_SUSPENDED.code,
           'Account has been suspended',
         );
       }
-      this.logger.info({ audit: true, event: 'auth.login', userId: user.id, email: dto.email, success: false, reason: 'account_inactive' }, 'AUTH AUDIT');
+      this.logger.info(
+        {
+          audit: true,
+          event: 'auth.login',
+          userId: user.id,
+          email: dto.email,
+          success: false,
+          reason: 'account_inactive',
+        },
+        'AUTH AUDIT',
+      );
       throw ErrorFactory.authentication(
         ERROR_CODES.AUT.UNAUTHENTICATED.code,
         'Account is not active',
@@ -187,7 +275,10 @@ export class AuthService {
     // Generate tokens
     const tokens = await this.generateTokens(user);
 
-    this.logger.info({ audit: true, event: 'auth.login', userId: user.id, email: user.email, success: true }, 'AUTH AUDIT');
+    this.logger.info(
+      { audit: true, event: 'auth.login', userId: user.id, email: user.email, success: true },
+      'AUTH AUDIT',
+    );
 
     return {
       tokens,
@@ -220,7 +311,10 @@ export class AuthService {
       });
 
       if (payload.type !== 'refresh') {
-        this.logger.info({ audit: true, event: 'auth.refresh', success: false, reason: 'invalid_token_type' }, 'AUTH AUDIT');
+        this.logger.info(
+          { audit: true, event: 'auth.refresh', success: false, reason: 'invalid_token_type' },
+          'AUTH AUDIT',
+        );
         throw ErrorFactory.authentication(
           ERROR_CODES.AUT.REFRESH_TOKEN_INVALID.code,
           'Invalid refresh token',
@@ -229,9 +323,20 @@ export class AuthService {
 
       // Detect replay: reject tokens whose JTI has already been rotated out
       if (payload.jti) {
-        const blocklisted = await this.cache.exists(`${this.REFRESH_JTI_BLOCKLIST_PREFIX}${payload.jti}`);
+        const blocklisted = await this.cache.exists(
+          `${this.REFRESH_JTI_BLOCKLIST_PREFIX}${payload.jti}`,
+        );
         if (blocklisted) {
-          this.logger.info({ audit: true, event: 'auth.refresh', userId: payload.sub, success: false, reason: 'token_replay_detected' }, 'AUTH AUDIT');
+          this.logger.info(
+            {
+              audit: true,
+              event: 'auth.refresh',
+              userId: payload.sub,
+              success: false,
+              reason: 'token_replay_detected',
+            },
+            'AUTH AUDIT',
+          );
           throw ErrorFactory.authentication(
             ERROR_CODES.AUT.REFRESH_TOKEN_INVALID.code,
             'Invalid refresh token',
@@ -243,7 +348,16 @@ export class AuthService {
       const user = await this.userRepository.findUnique({ id: payload.sub });
 
       if (!user || user.status !== UserStatus.ACTIVE) {
-        this.logger.info({ audit: true, event: 'auth.refresh', userId: payload.sub, success: false, reason: 'user_not_found_or_inactive' }, 'AUTH AUDIT');
+        this.logger.info(
+          {
+            audit: true,
+            event: 'auth.refresh',
+            userId: payload.sub,
+            success: false,
+            reason: 'user_not_found_or_inactive',
+          },
+          'AUTH AUDIT',
+        );
         throw ErrorFactory.authentication(
           ERROR_CODES.AUT.REFRESH_TOKEN_INVALID.code,
           'User not found or inactive',
@@ -261,7 +375,10 @@ export class AuthService {
         await this.cache.set(`${this.REFRESH_JTI_BLOCKLIST_PREFIX}${payload.jti}`, 1, remainingTtl);
       }
 
-      this.logger.info({ audit: true, event: 'auth.refresh', userId: user.id, success: true }, 'AUTH AUDIT');
+      this.logger.info(
+        { audit: true, event: 'auth.refresh', userId: user.id, success: true },
+        'AUTH AUDIT',
+      );
 
       return tokens;
     } catch (error) {
@@ -345,12 +462,18 @@ export class AuthService {
    * @returns Auth tokens and user info (same shape as login)
    */
   @Trace({ name: 'auth.googleLogin' })
-  async googleLogin(user: User): Promise<{ tokens: AuthTokens; user: { id: string; email: string; firstName: string | null; lastName: string | null; role: string } }> {
+  async googleLogin(user: User): Promise<{
+    tokens: AuthTokens;
+    user: {
+      id: string;
+      email: string;
+      firstName: string | null;
+      lastName: string | null;
+      role: string;
+    };
+  }> {
     if (user.status !== UserStatus.ACTIVE) {
-      throw ErrorFactory.authentication(
-        ERROR_CODES.AUT.OAUTH_FAILED.code,
-        'Account is not active',
-      );
+      throw ErrorFactory.authentication(ERROR_CODES.AUT.OAUTH_FAILED.code, 'Account is not active');
     }
 
     await this.userRepository.updateLastLogin(user.id);
@@ -425,7 +548,7 @@ export class AuthService {
   @Trace({ name: 'auth.listApiKeys' })
   async listApiKeys(userId: string): Promise<ApiKeyResponseDto[]> {
     const keys = await this.apiKeyRepository.findByUserId(userId);
-    return keys.map((k) => this.mapApiKeyToResponseDto(k));
+    return keys.map(k => this.mapApiKeyToResponseDto(k));
   }
 
   /**

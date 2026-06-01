@@ -107,7 +107,7 @@ export class CollectionsRepository {
    */
   async addFiles(collectionId: string, userId: string, fileIds: string[]): Promise<void> {
     await this.prisma.kmsCollectionFile.createMany({
-      data: fileIds.map((fileId) => ({ collectionId, fileId })),
+      data: fileIds.map(fileId => ({ collectionId, fileId })),
       skipDuplicates: true,
     });
   }

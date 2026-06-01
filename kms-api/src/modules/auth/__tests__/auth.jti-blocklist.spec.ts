@@ -213,9 +213,7 @@ describe('AuthService — JTI blocklist (replay detection)', () => {
 
     await service.refreshToken({ refreshToken: 'some-token' });
 
-    expect(mockCacheService.exists).toHaveBeenCalledWith(
-      expect.stringContaining(jti),
-    );
+    expect(mockCacheService.exists).toHaveBeenCalledWith(expect.stringContaining(jti));
   });
 
   // -------------------------------------------------------------------------

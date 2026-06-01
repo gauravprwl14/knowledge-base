@@ -11,9 +11,9 @@ import { FileStatus } from '@prisma/client';
 // ---------------------------------------------------------------------------
 
 const ADMIN_ID = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
-const USER_ID  = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
-const SRC_ID   = 'cccccccc-cccc-4ccc-cccc-cccccccccccc';
-const JOB_ID   = 'dddddddd-dddd-4ddd-dddd-dddddddddddd';
+const USER_ID = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+const SRC_ID = 'cccccccc-cccc-4ccc-cccc-cccccccccccc';
+const JOB_ID = 'dddddddd-dddd-4ddd-dddd-dddddddddddd';
 
 const mockUser = {
   id: USER_ID,
@@ -104,7 +104,14 @@ describe('AdminService', () => {
       providers: [
         AdminService,
         { provide: PrismaService, useValue: mockPrisma },
-        { provide: CacheService, useValue: { get: jest.fn().mockResolvedValue(null), set: jest.fn().mockResolvedValue(undefined), del: jest.fn().mockResolvedValue(undefined) } },
+        {
+          provide: CacheService,
+          useValue: {
+            get: jest.fn().mockResolvedValue(null),
+            set: jest.fn().mockResolvedValue(undefined),
+            del: jest.fn().mockResolvedValue(undefined),
+          },
+        },
         { provide: EmbedJobPublisher, useValue: mockEmbedPublisher },
         { provide: getLoggerToken(AdminService.name), useValue: mockLogger },
       ],
@@ -169,9 +176,7 @@ describe('AdminService', () => {
 
       await service.getUsers({});
 
-      expect(mockPrisma.user.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ take: 51 }),
-      );
+      expect(mockPrisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 51 }));
     });
   });
 
@@ -277,10 +282,10 @@ describe('AdminService', () => {
       mockPrisma.user.count.mockResolvedValue(10);
       mockPrisma.kmsSource.count.mockResolvedValue(5);
       mockPrisma.kmsFile.count
-        .mockResolvedValueOnce(100)  // totalFiles
-        .mockResolvedValueOnce(7)    // pendingEmbeds
-        .mockResolvedValueOnce(3)    // processingEmbeds
-        .mockResolvedValueOnce(2);   // failedFiles
+        .mockResolvedValueOnce(100) // totalFiles
+        .mockResolvedValueOnce(7) // pendingEmbeds
+        .mockResolvedValueOnce(3) // processingEmbeds
+        .mockResolvedValueOnce(2); // failedFiles
 
       const stats = await service.getStats();
 
@@ -335,8 +340,7 @@ describe('AdminService', () => {
       // exits without making a second findMany call. Adding a second
       // mockResolvedValueOnce([]) would leak an unconsumed value into subsequent
       // tests because the service never asks for a second page.
-      mockPrisma.kmsFile.findMany
-        .mockResolvedValueOnce([makeFile('file-1'), makeFile('file-2')]);
+      mockPrisma.kmsFile.findMany.mockResolvedValueOnce([makeFile('file-1'), makeFile('file-2')]);
 
       const result = await service.reindexAll();
 
@@ -380,8 +384,7 @@ describe('AdminService', () => {
     it('coerces BigInt sizeBytes to Number in the published message', async () => {
       // One batch (1 file) is enough — batch.length (1) < batchSize (100) so
       // the loop exits without a second findMany call.
-      mockPrisma.kmsFile.findMany
-        .mockResolvedValueOnce([makeFile('file-bigint')]);
+      mockPrisma.kmsFile.findMany.mockResolvedValueOnce([makeFile('file-bigint')]);
 
       await service.reindexAll();
 

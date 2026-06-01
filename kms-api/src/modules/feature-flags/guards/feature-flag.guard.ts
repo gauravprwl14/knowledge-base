@@ -41,10 +41,10 @@ export class FeatureFlagGuard implements CanActivate {
    * @throws {ServiceUnavailableException} when the required flag is disabled
    */
   canActivate(context: ExecutionContext): boolean {
-    const flag = this.reflector.getAllAndOverride<keyof FeatureFlags>(
-      FEATURE_FLAG_KEY,
-      [context.getHandler(), context.getClass()],
-    );
+    const flag = this.reflector.getAllAndOverride<keyof FeatureFlags>(FEATURE_FLAG_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
 
     if (!flag) return true;
 

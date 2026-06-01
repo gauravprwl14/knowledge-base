@@ -55,6 +55,41 @@ export class FileResponseDto {
   @ApiPropertyOptional({ example: 'https://docs.google.com/...' })
   webViewLink?: string | null;
 
+  /**
+   * External Drive ID of the parent folder, or null for root-level items.
+   * Populated from `kms_files.parent_folder_id` (VARCHAR 255).
+   * Added in migration 20260405000001_add_folder_hierarchy_gapps_flags.
+   */
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '0B4eBxiMVs0XRA5nFMdKvBdBZjgm',
+    description: 'External Drive ID of the parent folder, null if root',
+  })
+  parentFolderId?: string | null;
+
+  /**
+   * True when this row represents a Google Drive folder entry (not a file).
+   * Folder rows are synced so the UI can render the virtual tree.
+   * Added in migration 20260405000001_add_folder_hierarchy_gapps_flags.
+   */
+  @ApiProperty({
+    default: false,
+    description: 'True when this entry is a Drive folder, not a file',
+  })
+  isFolder!: boolean;
+
+  /**
+   * True when the file is a Google Workspace document (Docs, Sheets, Slides).
+   * Phase 1: these files are synced as metadata-only (status=UNSUPPORTED).
+   * Phase 2: export-to-text will enable embedding for these files.
+   * Added in migration 20260405000001_add_folder_hierarchy_gapps_flags.
+   */
+  @ApiProperty({
+    default: false,
+    description: 'True when this is a Google Workspace file (Docs/Sheets/Slides)',
+  })
+  isGAppsFile!: boolean;
+
   /** Timestamp when the file was fully indexed into Qdrant */
   @ApiPropertyOptional()
   indexedAt?: Date | null;

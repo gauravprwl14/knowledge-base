@@ -81,9 +81,7 @@ export class UserRepository extends BaseRepository<
    */
   async incrementFailedLogin(userId: string, lockDurationMinutes: number = 0): Promise<User> {
     const lockUntil =
-      lockDurationMinutes > 0
-        ? new Date(Date.now() + lockDurationMinutes * 60 * 1000)
-        : undefined;
+      lockDurationMinutes > 0 ? new Date(Date.now() + lockDurationMinutes * 60 * 1000) : undefined;
 
     return this.update(
       { id: userId },

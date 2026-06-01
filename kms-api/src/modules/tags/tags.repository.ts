@@ -129,7 +129,7 @@ export class TagsRepository {
    */
   async bulkAddTagToFiles(fileIds: string[], tagId: string): Promise<number> {
     const result = await this.prisma.kmsFileTag.createMany({
-      data: fileIds.map((fileId) => ({ fileId, tagId, source: 'manual' })),
+      data: fileIds.map(fileId => ({ fileId, tagId, source: 'manual' })),
       skipDuplicates: true,
     });
     return result.count;

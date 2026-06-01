@@ -40,13 +40,10 @@ export const registerSchema = z
     firstName: z.string().min(1).max(100).optional(),
     lastName: z.string().min(1).max(100).optional(),
   })
-  .refine(
-    (data) => data.confirmPassword === undefined || data.password === data.confirmPassword,
-    {
-      message: 'Passwords do not match',
-      path: ['confirmPassword'],
-    },
-  );
+  .refine(data => data.confirmPassword === undefined || data.password === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  });
 
 export type RegisterDto = z.infer<typeof registerSchema>;
 
@@ -105,11 +102,11 @@ export const changePasswordSchema = z
       ),
     confirmNewPassword: z.string(),
   })
-  .refine((data) => data.newPassword === data.confirmNewPassword, {
+  .refine(data => data.newPassword === data.confirmNewPassword, {
     message: 'Passwords do not match',
     path: ['confirmNewPassword'],
   })
-  .refine((data) => data.currentPassword !== data.newPassword, {
+  .refine(data => data.currentPassword !== data.newPassword, {
     message: 'New password must be different from current password',
     path: ['newPassword'],
   });
@@ -186,10 +183,16 @@ export class CreateApiKeyRequestDto {
   @ApiProperty({ example: 'My API Key', description: 'Human-readable name for the API key' })
   name: string;
 
-  @ApiPropertyOptional({ example: '2026-12-31T23:59:59Z', description: 'Optional expiration date (ISO 8601)' })
+  @ApiPropertyOptional({
+    example: '2026-12-31T23:59:59Z',
+    description: 'Optional expiration date (ISO 8601)',
+  })
   expiresAt?: string;
 
-  @ApiPropertyOptional({ example: ['read:files', 'read:search'], description: 'Optional list of scopes' })
+  @ApiPropertyOptional({
+    example: ['read:files', 'read:search'],
+    description: 'Optional list of scopes',
+  })
   scopes?: string[];
 }
 

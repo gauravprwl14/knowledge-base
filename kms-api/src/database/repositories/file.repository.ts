@@ -175,19 +175,23 @@ export class FileRepository extends BaseRepository<
    * @param userId - Owner UUID for isolation.
    * @returns Count of rows created/updated.
    */
-  async bulkMoveToCollection(fileIds: string[], collectionId: string, userId: string): Promise<number> {
+  async bulkMoveToCollection(
+    fileIds: string[],
+    collectionId: string,
+    userId: string,
+  ): Promise<number> {
     // Verify the files belong to this user before touching join table
     const ownedFiles = await this.prisma.kmsFile.findMany({
       where: { id: { in: fileIds }, userId },
       select: { id: true },
     });
 
-    const ownedIds = ownedFiles.map((f) => f.id);
+    const ownedIds = ownedFiles.map(f => f.id);
     if (ownedIds.length === 0) return 0;
 
     // Upsert collection membership rows; skipDuplicates avoids unique-constraint errors
     const result = await this.prisma.kmsCollectionFile.createMany({
-      data: ownedIds.map((fileId) => ({ fileId, collectionId })),
+      data: ownedIds.map(fileId => ({ fileId, collectionId })),
       skipDuplicates: true,
     });
 

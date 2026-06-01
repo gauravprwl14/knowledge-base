@@ -37,9 +37,7 @@ describe('CollectionsController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CollectionsController],
-      providers: [
-        { provide: CollectionsService, useValue: mockCollectionsService },
-      ],
+      providers: [{ provide: CollectionsService, useValue: mockCollectionsService }],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: () => true })
@@ -122,7 +120,11 @@ describe('CollectionsController', () => {
       mockCollectionsService.removeFile.mockResolvedValue(undefined);
 
       await controller.removeFile(collectionId, 'file-id', userId);
-      expect(mockCollectionsService.removeFile).toHaveBeenCalledWith(collectionId, userId, 'file-id');
+      expect(mockCollectionsService.removeFile).toHaveBeenCalledWith(
+        collectionId,
+        userId,
+        'file-id',
+      );
     });
   });
 });

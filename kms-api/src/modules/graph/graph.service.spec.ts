@@ -200,9 +200,7 @@ describe('GraphService', () => {
       // Step 1: entity lookup
       mockNeo4j.runQuery.mockResolvedValueOnce([entityRecord]);
       // Step 2: related files
-      mockNeo4j.runQuery.mockResolvedValueOnce([
-        makeFileRecord({ id: FILE_ID, name: 'notes.md' }),
-      ]);
+      mockNeo4j.runQuery.mockResolvedValueOnce([makeFileRecord({ id: FILE_ID, name: 'notes.md' })]);
       // Step 3: co-occurring entities
       mockNeo4j.runQuery.mockResolvedValueOnce([
         {

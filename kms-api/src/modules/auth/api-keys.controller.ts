@@ -50,7 +50,10 @@ export class ApiKeysController {
     responseType: CreateApiKeyResponseDto,
     successStatus: HttpStatus.CREATED,
     responses: [
-      { status: HttpStatus.TOO_MANY_REQUESTS, description: 'API key limit reached (max 10 active keys)' },
+      {
+        status: HttpStatus.TOO_MANY_REQUESTS,
+        description: 'API key limit reached (max 10 active keys)',
+      },
     ],
   })
   async createApiKey(
@@ -67,13 +70,12 @@ export class ApiKeysController {
   @Get()
   @ApiEndpoint({
     summary: 'List API keys',
-    description: "Returns metadata for all of the caller's API keys. Key values are never returned.",
+    description:
+      "Returns metadata for all of the caller's API keys. Key values are never returned.",
     responseType: ApiKeyResponseDto,
     isArray: true,
   })
-  async listApiKeys(
-    @CurrentUser('id') userId: string,
-  ): Promise<ApiKeyResponseDto[]> {
+  async listApiKeys(@CurrentUser('id') userId: string): Promise<ApiKeyResponseDto[]> {
     return this.authService.listApiKeys(userId);
   }
 
@@ -91,10 +93,7 @@ export class ApiKeysController {
       { status: HttpStatus.NOT_FOUND, description: 'API key not found or not owned by caller' },
     ],
   })
-  async revokeApiKey(
-    @CurrentUser('id') userId: string,
-    @Param('id') keyId: string,
-  ): Promise<void> {
+  async revokeApiKey(@CurrentUser('id') userId: string, @Param('id') keyId: string): Promise<void> {
     return this.authService.revokeApiKey(userId, keyId);
   }
 }

@@ -55,10 +55,7 @@ describe('ContentJobOwnerGuard', () => {
   // a new module (and associated async resources) for every test.
   beforeAll(async () => {
     module = await Test.createTestingModule({
-      providers: [
-        ContentJobOwnerGuard,
-        { provide: PrismaService, useValue: mockPrisma },
-      ],
+      providers: [ContentJobOwnerGuard, { provide: PrismaService, useValue: mockPrisma }],
     }).compile();
 
     guard = module.get<ContentJobOwnerGuard>(ContentJobOwnerGuard);

@@ -21,5 +21,4 @@ export const FEATURE_FLAG_KEY = 'requiredFeature';
  * async initiateOAuth() { ... }
  * ```
  */
-export const RequireFeature = (flag: keyof FeatureFlags) =>
-  SetMetadata(FEATURE_FLAG_KEY, flag);
+export const RequireFeature = (flag: keyof FeatureFlags) => SetMetadata(FEATURE_FLAG_KEY, flag);

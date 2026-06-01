@@ -148,7 +148,10 @@ export class ContentJobsService {
     } catch (err) {
       // ── Step 5 (error path): Mark job as FAILED ──────────────────────
       // The job row persists in FAILED state so the user can see it and retry.
-      this.logger.error({ jobId: job.id, userId, error: String(err) }, 'createJob — RabbitMQ publish failed; marking job FAILED');
+      this.logger.error(
+        { jobId: job.id, userId, error: String(err) },
+        'createJob — RabbitMQ publish failed; marking job FAILED',
+      );
 
       // Mark the job failed — best-effort; do not throw if this also fails
       try {
@@ -160,7 +163,10 @@ export class ContentJobsService {
           },
         });
       } catch (updateErr) {
-        this.logger.error({ jobId: job.id, error: String(updateErr) }, 'createJob — could not mark job FAILED after publish failure');
+        this.logger.error(
+          { jobId: job.id, error: String(updateErr) },
+          'createJob — could not mark job FAILED after publish failure',
+        );
       }
 
       throw new AppError({
@@ -207,7 +213,10 @@ export class ContentJobsService {
 
     // IDOR guard — the job exists but belongs to a different user
     if (job.userId !== userId) {
-      this.logger.warn({ jobId, requesterId: userId, ownerId: job.userId }, 'getJob — ownership mismatch; access denied');
+      this.logger.warn(
+        { jobId, requesterId: userId, ownerId: job.userId },
+        'getJob — ownership mismatch; access denied',
+      );
       throw new ForbiddenException('You do not have access to this content job');
     }
 
@@ -239,7 +248,10 @@ export class ContentJobsService {
   ): Promise<{ items: ContentJobResponseDto[]; total: number; nextCursor: string | null }> {
     const limit = query.limit ?? 20;
 
-    this.logger.info({ userId, status: query.status, sourceType: query.sourceType, limit }, 'listJobs');
+    this.logger.info(
+      { userId, status: query.status, sourceType: query.sourceType, limit },
+      'listJobs',
+    );
 
     // Decode the cursor — it encodes the `createdAt` of the last item on the previous page
     let cursorDate: Date | undefined;
@@ -271,7 +283,13 @@ export class ContentJobsService {
         include: { pieces: true },
       }),
       // Total is the count without the cursor filter so the UI can show "N total"
-      this.prisma.contentJob.count({ where: { userId, ...(query.status ? { status: query.status } : {}), ...(query.sourceType ? { sourceType: query.sourceType } : {}) } }),
+      this.prisma.contentJob.count({
+        where: {
+          userId,
+          ...(query.status ? { status: query.status } : {}),
+          ...(query.sourceType ? { sourceType: query.sourceType } : {}),
+        },
+      }),
     ]);
 
     // Determine whether there is a next page
@@ -285,7 +303,7 @@ export class ContentJobsService {
         : null;
 
     return {
-      items: items.map((j) => mapJobToDto(j as ContentJob & { pieces: any[] })),
+      items: items.map(j => mapJobToDto(j as ContentJob & { pieces: any[] })),
       total,
       nextCursor,
     };
@@ -318,7 +336,10 @@ export class ContentJobsService {
     }
 
     if (job.userId !== userId) {
-      this.logger.warn({ jobId, requesterId: userId, ownerId: job.userId }, 'deleteJob — ownership mismatch; access denied');
+      this.logger.warn(
+        { jobId, requesterId: userId, ownerId: job.userId },
+        'deleteJob — ownership mismatch; access denied',
+      );
       throw new ForbiddenException('You do not have access to this content job');
     }
 
@@ -392,12 +413,18 @@ export class ContentJobsService {
     // Log each stale job individually so alerts can fire per-job if needed
     for (const job of staleJobs) {
       this.logger.warn(
-        { job_id: job.id, userId: job.userId, status: job.status, lastUpdatedAt: job.updatedAt, staleThresholdMinutes: STALE_THRESHOLD_MINUTES },
+        {
+          job_id: job.id,
+          userId: job.userId,
+          status: job.status,
+          lastUpdatedAt: job.updatedAt,
+          staleThresholdMinutes: STALE_THRESHOLD_MINUTES,
+        },
         'detectStaleJobs — stale job found; marking FAILED',
       );
     }
 
-    const staleJobIds = staleJobs.map((j) => j.id);
+    const staleJobIds = staleJobs.map(j => j.id);
 
     // Batch-update all stale jobs to FAILED in one query
     await this.prisma.contentJob.updateMany({

@@ -10,13 +10,7 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
-  ApiParam,
-} from '@nestjs/swagger';
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse, ApiParam } from '@nestjs/swagger';
 import { CollectionsService } from './collections.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -50,7 +44,11 @@ export class CollectionsController {
    */
   @Get()
   @ApiOperation({ summary: 'List all collections for the authenticated user' })
-  @ApiResponse({ status: 200, description: 'Collections retrieved successfully', type: [CollectionResponseDto] })
+  @ApiResponse({
+    status: 200,
+    description: 'Collections retrieved successfully',
+    type: [CollectionResponseDto],
+  })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async list(@CurrentUser('id') userId: string): Promise<CollectionResponseDto[]> {
     return this.collectionsService.list(userId);
@@ -66,7 +64,11 @@ export class CollectionsController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a new collection' })
-  @ApiResponse({ status: 201, description: 'Collection created successfully', type: CollectionResponseDto })
+  @ApiResponse({
+    status: 201,
+    description: 'Collection created successfully',
+    type: CollectionResponseDto,
+  })
   @ApiResponse({ status: 400, description: 'Validation error' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async create(
@@ -86,7 +88,11 @@ export class CollectionsController {
   @Get(':id')
   @ApiOperation({ summary: 'Get a collection by ID' })
   @ApiParam({ name: 'id', type: String, description: 'Collection UUID' })
-  @ApiResponse({ status: 200, description: 'Collection retrieved successfully', type: CollectionResponseDto })
+  @ApiResponse({
+    status: 200,
+    description: 'Collection retrieved successfully',
+    type: CollectionResponseDto,
+  })
   @ApiResponse({ status: 404, description: 'Collection not found' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async get(
@@ -107,7 +113,11 @@ export class CollectionsController {
   @Patch(':id')
   @ApiOperation({ summary: 'Update a collection' })
   @ApiParam({ name: 'id', type: String, description: 'Collection UUID' })
-  @ApiResponse({ status: 200, description: 'Collection updated successfully', type: CollectionResponseDto })
+  @ApiResponse({
+    status: 200,
+    description: 'Collection updated successfully',
+    type: CollectionResponseDto,
+  })
   @ApiResponse({ status: 404, description: 'Collection not found' })
   @ApiResponse({ status: 400, description: 'Validation error' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
@@ -135,10 +145,7 @@ export class CollectionsController {
   @ApiResponse({ status: 404, description: 'Collection not found' })
   @ApiResponse({ status: 409, description: 'Cannot delete the default collection' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
-  async delete(
-    @Param('id') id: string,
-    @CurrentUser('id') userId: string,
-  ): Promise<void> {
+  async delete(@Param('id') id: string, @CurrentUser('id') userId: string): Promise<void> {
     return this.collectionsService.delete(id, userId);
   }
 
