@@ -245,7 +245,12 @@ class TestIncrementalScan:
 
     @pytest.mark.asyncio
     async def test_incremental_skips_deleted_files(self):
-        """Changes with removed=True should not yield a FileDiscoveredMessage."""
+        """Changes with removed=True yield a deletion tombstone (is_deleted=True), not a normal file.
+
+        The deleted entry is emitted as a tombstone FileDiscoveredMessage so the
+        scan handler can soft-delete the kms_files row.  The active file is
+        returned as a normal (non-deleted) message.
+        """
         changes_page = {
             "changes": [
                 {"removed": True, "fileId": "deleted_file"},
@@ -267,12 +272,20 @@ class TestIncrementalScan:
         ):
             results = [f async for f in connector.list_files(job)]
 
-        assert len(results) == 1
-        assert results[0].file_path == "active_file"
+        # Two messages: one tombstone (is_deleted=True) and one active file
+        assert len(results) == 2
+        tombstone = next(r for r in results if r.is_deleted)
+        active = next(r for r in results if not r.is_deleted)
+        assert tombstone.file_path == "deleted_file"
+        assert active.file_path == "active_file"
 
     @pytest.mark.asyncio
-    async def test_incremental_skips_gapps_files_in_changes(self):
-        """Google Workspace files in the changes list must be filtered out."""
+    async def test_incremental_includes_gapps_files_in_changes_with_is_gapps_true(self):
+        """Google Workspace files in the changes list are now returned with is_gapps_file=True.
+
+        Phase 1 change: GApps files are no longer silently dropped.  The scan
+        handler stores them as UNSUPPORTED so the DB tracks the full Drive namespace.
+        """
         gapps_item = _make_drive_item(
             "gdoc1",
             mime_type="application/vnd.google-apps.document",
@@ -295,8 +308,11 @@ class TestIncrementalScan:
         ):
             results = [f async for f in connector.list_files(job)]
 
-        assert len(results) == 1
-        assert results[0].file_path == "pdf1"
+        # Both items are returned now — gapps doc + regular pdf
+        assert len(results) == 2
+        by_path = {r.file_path: r for r in results}
+        assert by_path["gdoc1"].is_gapps_file is True
+        assert by_path["pdf1"].is_gapps_file is False
 
     @pytest.mark.asyncio
     async def test_incremental_paginates_multiple_change_pages(self):
@@ -417,14 +433,21 @@ class TestItemToMessage:
         c._source_id = "src"
         return c
 
-    def test_returns_none_for_gapps_mime(self):
+    def test_returns_message_with_is_gapps_file_true_for_gapps_mime(self):
+        """Phase 1 change: GApps MIME types no longer return None.
+
+        _item_to_message returns a FileDiscoveredMessage with is_gapps_file=True
+        so the scan handler can record the file as UNSUPPORTED in kms_files.
+        """
         connector = self._make_connector()
         job = _make_job()
         item = _make_drive_item(mime_type="application/vnd.google-apps.spreadsheet")
 
         result = connector._item_to_message(item, job)
 
-        assert result is None
+        assert result is not None
+        assert result.is_gapps_file is True
+        assert result.is_folder is False
 
     def test_returns_message_for_regular_file(self):
         connector = self._make_connector()

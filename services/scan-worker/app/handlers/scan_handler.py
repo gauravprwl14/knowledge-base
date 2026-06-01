@@ -21,8 +21,28 @@ Error handling strategy
 - :class:`~app.utils.errors.KMSWorkerError` retryable=True → ``nack(requeue=True)``.
 - :class:`~app.utils.errors.KMSWorkerError` retryable=False → ``reject(requeue=False)``.
 - Any other unexpected exception → ``nack(requeue=True)``.
+
+Embedding-mode feature flag
+---------------------------
+The ``.kms/config.json`` file controls whether files are automatically forwarded
+to the embed pipeline after a scan:
+
+- ``features.embedding.mode = "auto"`` (default): every eligible file is
+  published to ``kms.embed`` after each batch upsert (existing behaviour).
+- ``features.embedding.mode = "manual"``: files are stored in ``kms_files``
+  with status ``PENDING`` but are **not** published to ``kms.embed``.  A
+  separate bulk-embed API endpoint (not yet implemented) will trigger embedding
+  on demand.
+
+Regardless of the mode, the following item types are NEVER forwarded to the
+embed queue:
+
+- ``is_folder=True`` rows: set to ``INDEXED`` on insert (no content to embed).
+- ``is_gapps_file=True`` rows: set to ``UNSUPPORTED`` on insert (Phase 1 —
+  export pipeline not yet implemented).
 """
 import json
+import os
 from uuid import UUID
 
 import aio_pika
@@ -51,6 +71,46 @@ settings = get_settings()
 _BATCH_SIZE = 50
 _PROGRESS_MILESTONE = 100  # update Redis progress every N files
 
+# ---------------------------------------------------------------------------
+# KMS runtime config loader
+# ---------------------------------------------------------------------------
+
+# Default path to the KMS feature-flag config relative to the project root.
+# The worker resolves it by walking up from the current file location.
+_KMS_CONFIG_PATH = os.path.join(
+    os.path.dirname(__file__),  # handlers/
+    "..", "..", "..", "..", ".kms", "config.json",
+)
+
+
+def _load_kms_config() -> dict:
+    """Load and parse ``.kms/config.json`` from the project root.
+
+    Returns an empty dict (all feature flags treated as disabled / default)
+    when the file is absent or unparseable — this ensures the worker starts
+    successfully in environments where the config file is not mounted.
+
+    Returns:
+        Parsed JSON dict, or ``{}`` on any read/parse error.
+    """
+    config_path = os.path.normpath(_KMS_CONFIG_PATH)
+    try:
+        with open(config_path) as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        logger.warning(
+            "kms_config_not_found_using_defaults",
+            path=config_path,
+        )
+        return {}
+    except Exception as exc:
+        logger.warning(
+            "kms_config_parse_error_using_defaults",
+            path=config_path,
+            error=str(exc),
+        )
+        return {}
+
 
 class ScanHandler:
     """Processes a single scan job message end-to-end.
@@ -72,16 +132,42 @@ class ScanHandler:
         and milestone.
     """
 
-    def __init__(self, channel: aio_pika.Channel) -> None:
+    def __init__(
+        self,
+        channel: aio_pika.Channel,
+        kms_config: dict | None = None,
+    ) -> None:
         """Initialise the handler with a shared aio_pika channel.
+
+        The KMS runtime config is loaded once at construction time.  Tests can
+        inject a synthetic ``kms_config`` dict to control feature-flag behaviour
+        without touching the filesystem.
 
         Args:
             channel: An open aio_pika channel used to publish downstream
                 messages to the embed and dedup queues.
+            kms_config: Optional override for the KMS feature-flag dict.
+                When ``None`` the config is loaded from ``.kms/config.json``
+                via :func:`_load_kms_config`.
         """
         self._channel = channel
         self._file_sync = FileSyncService()
         self._progress = ProgressService()
+        # Load the KMS runtime config once; tests can inject a synthetic dict.
+        self._kms_config: dict = kms_config if kms_config is not None else _load_kms_config()
+        # Cache the embedding mode so it is not re-read on every batch flush.
+        # "auto" = publish to kms.embed after upsert (default behaviour)
+        # "manual" = store in DB only; user triggers embed via bulk-embed API
+        self._embedding_mode: str = (
+            self._kms_config
+            .get("features", {})
+            .get("embedding", {})
+            .get("mode", "auto")
+        )
+        logger.info(
+            "scan_handler_initialised",
+            embedding_mode=self._embedding_mode,
+        )
 
     async def handle(self, message: aio_pika.IncomingMessage) -> None:
         """Entry point called by aio_pika for each message on ``kms.scan``.
@@ -226,6 +312,16 @@ class ScanHandler:
         async def _flush_batch() -> tuple[int, int]:
             """Upsert the current batch to DB and publish eligible files to embed queue.
 
+            Embedding publication is gated on two conditions:
+
+            1. ``is_folder`` and ``is_gapps_file`` files are NEVER published
+               regardless of the embedding mode — folders have no content and
+               GApps files cannot be exported yet (Phase 1).
+            2. When ``self._embedding_mode == "manual"``, NO files are published
+               to ``kms.embed``.  Files are stored with their initial status
+               (``PENDING``, ``INDEXED``, or ``UNSUPPORTED``) and embedding
+               must be triggered explicitly via the bulk-embed API.
+
             Returns:
                 Tuple of (indexed_count, failed_count) for the flushed batch.
             """
@@ -253,7 +349,35 @@ class ScanHandler:
                 batch_external_ids.clear()
                 return 0, batch_failed
 
-            # Query which of the just-upserted files need embedding
+            # ------------------------------------------------------------------
+            # Embedding mode gate — skip the entire publish step when mode=manual
+            # ------------------------------------------------------------------
+            if self._embedding_mode == "manual":
+                # Files are stored in the DB; embedding deferred to bulk-embed API.
+                # Count all non-folder, non-gapps items as "indexed" from the scan
+                # perspective (they were successfully upserted to the DB).
+                batch_indexed = sum(
+                    1 for f in batch
+                    if not f.get("is_folder") and not f.get("is_gapps_file")
+                )
+                logger.debug(
+                    "embedding_mode_manual_skipping_embed_publish",
+                    source_id=str(job.source_id),
+                    batch_size=len(batch),
+                    eligible_for_embed=batch_indexed,
+                )
+                batch.clear()
+                batch_external_ids.clear()
+                return batch_indexed, batch_failed
+
+            # ------------------------------------------------------------------
+            # Auto mode — query which files need embedding and publish them
+            # ------------------------------------------------------------------
+
+            # Query which of the just-upserted files need embedding.
+            # The DB query already excludes INDEXED and UNSUPPORTED rows, so
+            # folders (INDEXED) and GApps files (UNSUPPORTED) are automatically
+            # filtered out here.
             try:
                 embeddable = await self._file_sync.get_files_pending_embed(
                     str(job.source_id), ext_ids
@@ -321,6 +445,22 @@ class ScanHandler:
                 discovered += 1
 
                 external_id = file_msg.external_id or file_msg.file_path
+
+                # ------------------------------------------------------------------
+                # Determine the correct initial status for this file entry.
+                #
+                # - Folders: INDEXED immediately — no content to embed.
+                # - GApps files: UNSUPPORTED — export pipeline deferred to Phase 2.
+                # - All other files: PENDING — will be forwarded to the embed queue
+                #   (unless embedding mode is "manual").
+                # ------------------------------------------------------------------
+                if file_msg.is_folder:
+                    initial_status = "INDEXED"
+                elif file_msg.is_gapps_file:
+                    initial_status = "UNSUPPORTED"
+                else:
+                    initial_status = "PENDING"
+
                 batch.append({
                     "external_id": external_id,
                     "name": file_msg.original_filename,
@@ -330,6 +470,12 @@ class ScanHandler:
                     "web_view_link": file_msg.source_metadata.get("web_view_link"),
                     "external_modified_at": file_msg.external_modified_at or file_msg.last_modified,
                     "checksum_sha256": file_msg.checksum_sha256,
+                    # Phase 1 additions — folder hierarchy + GApps metadata
+                    "parent_folder_id": file_msg.parent_folder_id,
+                    "is_folder": file_msg.is_folder,
+                    "is_gapps_file": file_msg.is_gapps_file,
+                    # initial_status is consumed by FileSyncService.upsert_files()
+                    "initial_status": initial_status,
                 })
                 batch_external_ids.append(external_id)
 

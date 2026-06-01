@@ -4,7 +4,7 @@ Unit tests for GoogleDriveConnector.
 Tests cover:
 - Token decryption path (mocked)
 - File listing / pagination
-- Google Workspace file filtering
+- Google Workspace file handling (is_gapps_file=True, is_folder=True)
 - HTTP error classification (rate-limit → retryable, 401/403 → terminal)
 """
 import base64
@@ -170,10 +170,15 @@ class TestListFiles:
         assert results[0].source_metadata["external_id"] == "abc123"
 
     @pytest.mark.asyncio
-    async def test_skips_google_workspace_files(self):
+    async def test_google_workspace_document_returns_is_gapps_file_true(self):
+        """GApps documents (Docs, Sheets, Slides…) must now be returned with is_gapps_file=True.
+
+        Previously these were skipped with return None.  Phase 1 stores them as
+        UNSUPPORTED so the DB tracks the full Drive namespace.
+        """
         gapps_item = _make_drive_item(
             file_id="doc1",
-            name="Doc.gdoc",
+            name="My Doc.gdoc",
             mime_type="application/vnd.google-apps.document",
         )
         pdf_item = _make_drive_item(file_id="pdf1", name="report.pdf")
@@ -182,8 +187,103 @@ class TestListFiles:
 
         results = [f async for f in connector.list_files(job)]
 
+        # Both items should be returned — gapps doc + regular pdf
+        assert len(results) == 2
+
+        # Find each by external_id
+        by_id = {r.external_id: r for r in results}
+
+        gapps_msg = by_id["doc1"]
+        assert gapps_msg.is_gapps_file is True
+        assert gapps_msg.is_folder is False
+        assert gapps_msg.original_filename == "My Doc.gdoc"
+
+        pdf_msg = by_id["pdf1"]
+        assert pdf_msg.is_gapps_file is False
+        assert pdf_msg.is_folder is False
+
+    @pytest.mark.asyncio
+    async def test_google_drive_folder_returns_is_folder_true(self):
+        """Drive folder items (application/vnd.google-apps.folder) must return is_folder=True."""
+        folder_item = {
+            "id": "folder1",
+            "name": "My Folder",
+            "mimeType": "application/vnd.google-apps.folder",
+            "webViewLink": "https://drive.google.com/drive/folders/folder1",
+            "modifiedTime": "2025-03-01T12:00:00Z",
+            "parents": ["root_folder_id"],
+        }
+        # Folder has no "size" field
+        pdf_item = _make_drive_item(file_id="pdf1", name="report.pdf")
+        connector = self._connected_connector([[folder_item, pdf_item]])
+        job = _make_job()
+
+        results = [f async for f in connector.list_files(job)]
+
+        assert len(results) == 2
+
+        by_id = {r.external_id: r for r in results}
+
+        folder_msg = by_id["folder1"]
+        assert folder_msg.is_folder is True
+        assert folder_msg.is_gapps_file is False
+        assert folder_msg.file_size_bytes is None
+        assert folder_msg.original_filename == "My Folder"
+        assert folder_msg.mime_type == "application/vnd.google-apps.folder"
+        # parent_folder_id should be extracted from parents[0]
+        assert folder_msg.parent_folder_id == "root_folder_id"
+
+    @pytest.mark.asyncio
+    async def test_regular_file_has_parent_folder_id_populated(self):
+        """Regular files should have parent_folder_id extracted from parents[0]."""
+        item = _make_drive_item(file_id="file1", name="notes.txt", mime_type="text/plain")
+        # _make_drive_item sets parents=["root"]
+        connector = self._connected_connector([[item]])
+        job = _make_job()
+
+        results = [f async for f in connector.list_files(job)]
+
         assert len(results) == 1
-        assert results[0].original_filename == "report.pdf"
+        assert results[0].parent_folder_id == "root"
+        assert results[0].is_folder is False
+        assert results[0].is_gapps_file is False
+
+    @pytest.mark.asyncio
+    async def test_item_with_no_parents_has_parent_folder_id_none(self):
+        """Items with an empty parents list should have parent_folder_id=None."""
+        item = {
+            "id": "orphan1",
+            "name": "orphan.pdf",
+            "mimeType": "application/pdf",
+            "size": "100",
+            "webViewLink": "https://drive.google.com/file/d/orphan1",
+            "modifiedTime": "2025-01-01T00:00:00Z",
+            "parents": [],  # no parents — root of the drive
+        }
+        connector = self._connected_connector([[item]])
+        job = _make_job()
+
+        results = [f async for f in connector.list_files(job)]
+
+        assert len(results) == 1
+        assert results[0].parent_folder_id is None
+
+    @pytest.mark.asyncio
+    async def test_google_sheets_returns_is_gapps_file_true(self):
+        """Google Sheets (spreadsheet MIME) should return is_gapps_file=True."""
+        sheets_item = _make_drive_item(
+            file_id="sheet1",
+            name="Budget.gsheet",
+            mime_type="application/vnd.google-apps.spreadsheet",
+        )
+        connector = self._connected_connector([[sheets_item]])
+        job = _make_job()
+
+        results = [f async for f in connector.list_files(job)]
+
+        assert len(results) == 1
+        assert results[0].is_gapps_file is True
+        assert results[0].is_folder is False
 
     @pytest.mark.asyncio
     async def test_paginates_multiple_pages(self):

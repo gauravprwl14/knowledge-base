@@ -62,6 +62,19 @@ class FileDiscoveredMessage(BaseModel):
     When ``is_deleted`` is ``True`` the message signals that the file has been
     removed from the source.  The scan handler will soft-delete the corresponding
     ``kms_files`` row and its chunks instead of publishing an embed job.
+
+    Folder and GApps-file flags (Phase 1 — folder hierarchy + GApps metadata):
+
+    - ``parent_folder_id``: Drive folder ID of the immediate parent
+      (``parents[0]`` from the Drive API).  Used to reconstruct the folder
+      hierarchy in ``kms_files.parent_folder_id``.
+    - ``is_folder``: True when the item is a Drive folder (not a file).
+      Folder rows are inserted into ``kms_files`` with status ``INDEXED``
+      immediately because they have no content to embed.
+    - ``is_gapps_file``: True when the item is a Google Workspace document
+      (Docs, Sheets, Slides …).  These are stored in ``kms_files`` with status
+      ``UNSUPPORTED`` in Phase 1 because the export pipeline is not yet
+      implemented.  They will never be forwarded to the embed queue.
     """
 
     scan_job_id: UUID
@@ -81,6 +94,14 @@ class FileDiscoveredMessage(BaseModel):
     source_metadata: dict = Field(default_factory=dict)
     # Set to True when the file has been removed from the source (Drive removed=True)
     is_deleted: bool = False
+    # Drive folder ID of the immediate parent (parents[0] from the Drive API).
+    # None for local files and for root-level Drive items with no parents.
+    parent_folder_id: Optional[str] = None
+    # True when this item is a Drive folder entry (no content to embed)
+    is_folder: bool = False
+    # True when this item is a Google Workspace document (Docs/Sheets/Slides…)
+    # — embeddable via export API but deferred to Phase 2
+    is_gapps_file: bool = False
 
 
 KMS_DELETE_QUEUE = "kms.delete"

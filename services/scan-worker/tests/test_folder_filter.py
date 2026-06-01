@@ -252,8 +252,13 @@ class TestListFullWithFilters:
 
     @pytest.mark.asyncio
     @patch("app.connectors.google_drive.GoogleDriveConnector._execute_with_retry")
-    async def test_no_filter_yields_all_non_gapps_files(self, mock_retry):
-        """Without filters, all non-GApps files are yielded (existing behaviour)."""
+    async def test_no_filter_yields_all_files_including_gapps(self, mock_retry):
+        """Without filters, ALL files are yielded — including GApps files (Phase 1 change).
+
+        GApps files are no longer silently dropped by _item_to_message; they are
+        returned with is_gapps_file=True so the scan handler can store them as
+        UNSUPPORTED in kms_files for future Phase 2 export support.
+        """
         connector = _make_connector()
         mock_retry.return_value = {
             "files": [
@@ -271,8 +276,12 @@ class TestListFullWithFilters:
         job = _make_job(config={})
         results = []
         async for msg in connector._list_full(job):
-            results.append(msg.original_filename)
+            results.append(msg)
 
-        assert "report.pdf" in results
-        assert "notes.docx" in results
-        assert "Spreadsheet" not in results  # GApps are always skipped by _item_to_message
+        filenames = [m.original_filename for m in results]
+        assert "report.pdf" in filenames
+        assert "notes.docx" in filenames
+        # GApps files are now included — with is_gapps_file=True
+        assert "Spreadsheet" in filenames
+        gapps_msg = next(m for m in results if m.original_filename == "Spreadsheet")
+        assert gapps_msg.is_gapps_file is True

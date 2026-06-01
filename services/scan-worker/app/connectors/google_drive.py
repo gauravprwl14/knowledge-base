@@ -677,22 +677,36 @@ class GoogleDriveConnector(BaseConnector):
     ) -> FileDiscoveredMessage | None:
         """Convert a Drive file item dict to a :class:`FileDiscoveredMessage`.
 
-        Returns ``None`` for Google Workspace documents (they need a separate
-        export flow not yet implemented).
+        Phase 1 behaviour:
+        - Regular (non-GApps) files: full metadata, forwarded to embed pipeline.
+        - Drive folders (``application/vnd.google-apps.folder``): returned with
+          ``is_folder=True`` so the scan handler can record the hierarchy in
+          ``kms_files`` and immediately mark them ``INDEXED`` (no content to embed).
+        - Google Workspace documents (Docs, Sheets, Slides …): returned with
+          ``is_gapps_file=True``.  The scan handler stores them as ``UNSUPPORTED``
+          and never publishes them to the embed queue until Phase 2.
+
+        Previously, all GApps MIME types (including folders) were silently
+        skipped with ``return None``.  Returning them now allows the DB to track
+        the full Drive namespace, enabling future folder-tree queries and GApps
+        export support.
 
         Args:
-            item: Raw Drive API file resource dict.
+            item: Raw Drive API file resource dict (includes ``parents`` field
+                from ``_DRIVE_FIELDS`` / ``_CHANGES_FIELDS``).
             job: The scan job providing source/user UUIDs.
 
         Returns:
-            A populated :class:`FileDiscoveredMessage`, or ``None`` if the
-            file should be skipped.
+            A populated :class:`FileDiscoveredMessage`.  Returns ``None`` only
+            when the item dict is malformed (missing ``id`` or ``name``).
         """
         mime_type = item.get("mimeType", "application/octet-stream")
 
-        # Skip Google Workspace documents (Docs, Sheets, Slides …)
-        if mime_type.startswith(_GAPPS_PREFIX):
-            return None
+        # Extract the immediate parent folder ID from the Drive API ``parents``
+        # list.  Drive always returns at most one parent since the "multiple
+        # parents" feature was deprecated; fall back to None for root items.
+        parents: list[str] = item.get("parents", [])
+        parent_folder_id: str | None = parents[0] if parents else None
 
         modified_raw = item.get("modifiedTime")
         last_modified: datetime | None = None
@@ -701,6 +715,68 @@ class GoogleDriveConnector(BaseConnector):
                 modified_raw.replace("Z", "+00:00")
             )
 
+        # ------------------------------------------------------------------
+        # Drive folder entries — no content, but we store them so the DB
+        # reflects the full folder hierarchy.  The scan handler will set
+        # status = INDEXED immediately (folders have nothing to embed).
+        # ------------------------------------------------------------------
+        if mime_type == f"{_GAPPS_PREFIX}.folder":
+            return FileDiscoveredMessage(
+                scan_job_id=job.scan_job_id,
+                source_id=job.source_id,
+                user_id=job.user_id,
+                # Use the Drive item ID as both path and external identifier
+                file_path=item["id"],
+                external_id=item["id"],
+                original_filename=item["name"],
+                mime_type=mime_type,
+                # Folders have no file size
+                file_size_bytes=None,
+                last_modified=last_modified,
+                external_modified_at=last_modified,
+                checksum_sha256=None,
+                source_type=SourceType.GOOGLE_DRIVE,
+                source_metadata={
+                    "external_id": item["id"],
+                    "web_view_link": item.get("webViewLink"),
+                    "parents": parents,
+                },
+                parent_folder_id=parent_folder_id,
+                is_folder=True,
+                is_gapps_file=False,
+            )
+
+        # ------------------------------------------------------------------
+        # Other Google Workspace documents (Docs, Sheets, Slides, Forms …)
+        # — store as UNSUPPORTED in Phase 1; Phase 2 will add export support.
+        # ------------------------------------------------------------------
+        if mime_type.startswith(_GAPPS_PREFIX):
+            return FileDiscoveredMessage(
+                scan_job_id=job.scan_job_id,
+                source_id=job.source_id,
+                user_id=job.user_id,
+                file_path=item["id"],
+                external_id=item["id"],
+                original_filename=item["name"],
+                mime_type=mime_type,
+                file_size_bytes=int(item.get("size", 0)) if item.get("size") else None,
+                last_modified=last_modified,
+                external_modified_at=last_modified,
+                checksum_sha256=None,
+                source_type=SourceType.GOOGLE_DRIVE,
+                source_metadata={
+                    "external_id": item["id"],
+                    "web_view_link": item.get("webViewLink"),
+                    "parents": parents,
+                },
+                parent_folder_id=parent_folder_id,
+                is_folder=False,
+                is_gapps_file=True,
+            )
+
+        # ------------------------------------------------------------------
+        # Regular (non-GApps) file — unchanged behaviour.
+        # ------------------------------------------------------------------
         return FileDiscoveredMessage(
             scan_job_id=job.scan_job_id,
             source_id=job.source_id,
@@ -718,8 +794,11 @@ class GoogleDriveConnector(BaseConnector):
             source_metadata={
                 "external_id": item["id"],
                 "web_view_link": item.get("webViewLink"),
-                "parents": item.get("parents", []),
+                "parents": parents,
             },
+            parent_folder_id=parent_folder_id,
+            is_folder=False,
+            is_gapps_file=False,
         )
 
     # ------------------------------------------------------------------

@@ -45,10 +45,28 @@ class FileSyncService:
         only when ``external_modified_at`` has changed, avoiding spurious
         embed-worker triggers.
 
+        Phase 1 additions — three new columns are populated from the message:
+
+        - ``parent_folder_id``: Drive folder ID of the immediate parent.
+          Updated on conflict so renames/moves are reflected.
+        - ``is_folder``: Set on insert only — a folder cannot change type.
+          Excluded from the ON CONFLICT update clause intentionally.
+        - ``is_gapps_file``: Set on insert only — same reasoning as is_folder.
+          Phase 2 will add export support but the type classification never
+          changes after the file is first discovered.
+
+        The initial ``status`` value is controlled by the caller via the
+        ``initial_status`` dict key (defaults to ``'PENDING'``).  The scan
+        handler sets ``'INDEXED'`` for folders and ``'UNSUPPORTED'`` for GApps
+        files before calling this method so the DB always reflects the correct
+        lifecycle state from the first insert.
+
         Args:
             files: List of file dicts.  Required keys: ``external_id``,
                 ``name``, ``mime_type``.  Optional: ``path``,
-                ``size_bytes``, ``web_view_link``, ``external_modified_at``.
+                ``size_bytes``, ``web_view_link``, ``external_modified_at``,
+                ``parent_folder_id``, ``is_folder``, ``is_gapps_file``,
+                ``initial_status``.
             source_id: UUID string of the parent source.
             user_id: UUID string of the owning user.
 
@@ -62,15 +80,25 @@ class FileSyncService:
         try:
             count = 0
             for f in files:
+                # Determine the correct initial status:
+                # - Folders have no embeddable content → INDEXED immediately
+                # - GApps files are not yet exportable → UNSUPPORTED
+                # - All other files start as PENDING (normal embed pipeline entry)
+                initial_status = f.get("initial_status", "PENDING")
+
                 await conn.execute(
                     """
                     INSERT INTO kms_files (
                         id, user_id, source_id, name, path, mime_type,
                         size_bytes, external_id, web_view_link,
-                        external_modified_at, checksum_sha256, status, created_at, updated_at
+                        external_modified_at, checksum_sha256,
+                        parent_folder_id, is_folder, is_gapps_file,
+                        status, created_at, updated_at
                     ) VALUES (
                         gen_random_uuid(), $1, $2, $3, $4, $5,
-                        $6, $7, $8, $9, $10, 'PENDING', NOW(), NOW()
+                        $6, $7, $8, $9, $10,
+                        $11, $12, $13,
+                        $14::"FileStatus", NOW(), NOW()
                     )
                     ON CONFLICT (source_id, external_id) WHERE external_id IS NOT NULL DO UPDATE SET
                         name                 = EXCLUDED.name,
@@ -80,6 +108,9 @@ class FileSyncService:
                         web_view_link        = EXCLUDED.web_view_link,
                         external_modified_at = EXCLUDED.external_modified_at,
                         checksum_sha256      = EXCLUDED.checksum_sha256,
+                        -- parent_folder_id is updated so moves/renames are reflected
+                        parent_folder_id     = EXCLUDED.parent_folder_id,
+                        -- is_folder and is_gapps_file are type-stable: never update on conflict
                         updated_at           = NOW()
                     WHERE kms_files.external_modified_at IS DISTINCT FROM EXCLUDED.external_modified_at
                        OR kms_files.checksum_sha256 IS DISTINCT FROM EXCLUDED.checksum_sha256
@@ -96,6 +127,10 @@ class FileSyncService:
                     (f["external_modified_at"].replace(tzinfo=None)
                      if isinstance(f.get("external_modified_at"), datetime) else f.get("external_modified_at")),
                     f.get("checksum_sha256"),
+                    f.get("parent_folder_id"),   # $11 — may be None for root items
+                    f.get("is_folder", False),    # $12
+                    f.get("is_gapps_file", False), # $13
+                    initial_status,               # $14
                 )
                 count += 1
 

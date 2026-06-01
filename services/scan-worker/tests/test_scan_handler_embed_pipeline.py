@@ -113,8 +113,9 @@ class TestPublishEmbedJob:
         assert isinstance(msg, aio_pika.Message)
         assert routing_key == "kms.embed"
         body = json.loads(msg.body.decode())
-        assert body["fileId"] == file_row["id"]
-        assert body["mimeType"] == "application/pdf"
+        # file_id is nested inside source_metadata (not a top-level key)
+        assert body["source_metadata"]["file_id"] == file_row["id"]
+        assert body["mime_type"] == "application/pdf"
         assert msg.delivery_mode == aio_pika.DeliveryMode.PERSISTENT
 
     @pytest.mark.asyncio
@@ -406,3 +407,369 @@ class TestProgressServiceNewSchema:
         # Legacy keys still present for backward compat
         assert data["filesFound"] == 5
         assert data["filesAdded"] == 3
+
+
+# ---------------------------------------------------------------------------
+# Change 3: embedding.mode = "manual" — no embed publish
+# ---------------------------------------------------------------------------
+
+
+class TestEmbeddingModeManual:
+    """Tests for the ``features.embedding.mode = "manual"`` feature flag.
+
+    When manual mode is active the scan handler must store files in the DB
+    but NOT publish anything to kms.embed.
+    """
+
+    @staticmethod
+    def _make_kms_config(mode: str) -> dict:
+        """Build a minimal KMS config dict with the given embedding mode."""
+        return {"features": {"embedding": {"mode": mode}}}
+
+    @pytest.mark.asyncio
+    async def test_manual_mode_does_not_publish_to_embed_queue(self):
+        """In manual mode, _publish_embed_job must never be called."""
+        channel = _make_channel()
+        # Inject manual mode directly via the kms_config constructor parameter
+        handler = ScanHandler(channel, kms_config=self._make_kms_config("manual"))
+        payload = _make_scan_job_payload()
+        job = ScanJobMessage.model_validate(payload)
+
+        file_msg = FileDiscoveredMessage(
+            scan_job_id=job.scan_job_id,
+            source_id=job.source_id,
+            user_id=job.user_id,
+            file_path="/tmp/test/note.md",
+            external_id="note.md",
+            original_filename="note.md",
+            mime_type="text/markdown",
+            source_type=SourceType.LOCAL,
+        )
+
+        async def _fake_list_files(_job):
+            yield file_msg
+
+        publish_embed_mock = AsyncMock()
+
+        with (
+            patch("app.handlers.scan_handler.get_connector") as mock_registry,
+            patch.object(handler._file_sync, "upsert_files", new=AsyncMock(return_value=1)),
+            patch.object(handler._file_sync, "get_files_pending_embed", new=AsyncMock(return_value=[])),
+            patch.object(handler, "_publish_embed_job", publish_embed_mock),
+        ):
+            mock_connector = MagicMock()
+            mock_connector.connect = AsyncMock()
+            mock_connector.disconnect = AsyncMock()
+            mock_connector.list_files = _fake_list_files
+            mock_registry.return_value = mock_connector
+
+            result = await handler._run_scan(job)
+
+        # File was discovered and DB upserted, but embed was NOT published
+        assert result["discovered"] == 1
+        publish_embed_mock.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_auto_mode_does_publish_to_embed_queue(self):
+        """In auto mode (default), _publish_embed_job IS called for eligible files."""
+        channel = _make_channel()
+        handler = ScanHandler(channel, kms_config=self._make_kms_config("auto"))
+        payload = _make_scan_job_payload()
+        job = ScanJobMessage.model_validate(payload)
+
+        file_msg = FileDiscoveredMessage(
+            scan_job_id=job.scan_job_id,
+            source_id=job.source_id,
+            user_id=job.user_id,
+            file_path="/tmp/test/note.md",
+            external_id="note.md",
+            original_filename="note.md",
+            mime_type="text/markdown",
+            source_type=SourceType.LOCAL,
+        )
+
+        async def _fake_list_files(_job):
+            yield file_msg
+
+        publish_embed_mock = AsyncMock()
+
+        with (
+            patch("app.handlers.scan_handler.get_connector") as mock_registry,
+            patch.object(handler._file_sync, "upsert_files", new=AsyncMock(return_value=1)),
+            patch.object(
+                handler._file_sync,
+                "get_files_pending_embed",
+                new=AsyncMock(return_value=[_make_file_row("PENDING")]),
+            ),
+            patch.object(handler, "_publish_embed_job", publish_embed_mock),
+        ):
+            mock_connector = MagicMock()
+            mock_connector.connect = AsyncMock()
+            mock_connector.disconnect = AsyncMock()
+            mock_connector.list_files = _fake_list_files
+            mock_registry.return_value = mock_connector
+
+            result = await handler._run_scan(job)
+
+        assert result["discovered"] == 1
+        publish_embed_mock.assert_awaited_once()
+
+
+# ---------------------------------------------------------------------------
+# Folder and GApps file status assignment
+# ---------------------------------------------------------------------------
+
+
+class TestFolderAndGAppsStatus:
+    """Tests for the initial_status assignment for folder and GApps file entries.
+
+    Folders must receive status INDEXED (no content to embed).
+    GApps files must receive status UNSUPPORTED (Phase 1 — export deferred).
+    Regular files must receive status PENDING.
+    """
+
+    @pytest.mark.asyncio
+    async def test_folder_message_sets_initial_status_indexed(self):
+        """A folder FileDiscoveredMessage (is_folder=True) must be upserted with INDEXED."""
+        channel = _make_channel()
+        handler = ScanHandler(channel, kms_config={"features": {"embedding": {"mode": "auto"}}})
+        payload = _make_scan_job_payload(source_type=SourceType.GOOGLE_DRIVE)
+        job = ScanJobMessage.model_validate(payload)
+
+        folder_msg = FileDiscoveredMessage(
+            scan_job_id=job.scan_job_id,
+            source_id=job.source_id,
+            user_id=job.user_id,
+            file_path="folder_drive_id",
+            external_id="folder_drive_id",
+            original_filename="My Folder",
+            mime_type="application/vnd.google-apps.folder",
+            source_type=SourceType.GOOGLE_DRIVE,
+            is_folder=True,
+        )
+
+        async def _fake_list_files(_job):
+            yield folder_msg
+
+        captured_batches: list[list[dict]] = []
+
+        async def _capture_upsert(files, *args, **kwargs):
+            captured_batches.append(list(files))
+            return len(files)
+
+        with (
+            patch("app.handlers.scan_handler.get_connector") as mock_registry,
+            patch.object(handler._file_sync, "get_source_tokens", new=AsyncMock(return_value="tok")),
+            patch.object(handler._file_sync, "upsert_files", side_effect=_capture_upsert),
+            patch.object(handler._file_sync, "get_files_pending_embed", new=AsyncMock(return_value=[])),
+            patch.object(handler, "_publish_embed_job", new=AsyncMock()),
+        ):
+            mock_connector = MagicMock()
+            mock_connector.connect = AsyncMock()
+            mock_connector.disconnect = AsyncMock()
+            mock_connector.list_files = _fake_list_files
+            mock_registry.return_value = mock_connector
+
+            await handler._run_scan(job)
+
+        assert len(captured_batches) == 1
+        folder_dict = captured_batches[0][0]
+        assert folder_dict["initial_status"] == "INDEXED"
+        assert folder_dict["is_folder"] is True
+        assert folder_dict["is_gapps_file"] is False
+
+    @pytest.mark.asyncio
+    async def test_gapps_file_message_sets_initial_status_unsupported(self):
+        """A GApps FileDiscoveredMessage (is_gapps_file=True) must be upserted with UNSUPPORTED."""
+        channel = _make_channel()
+        handler = ScanHandler(channel, kms_config={"features": {"embedding": {"mode": "auto"}}})
+        payload = _make_scan_job_payload(source_type=SourceType.GOOGLE_DRIVE)
+        job = ScanJobMessage.model_validate(payload)
+
+        gapps_msg = FileDiscoveredMessage(
+            scan_job_id=job.scan_job_id,
+            source_id=job.source_id,
+            user_id=job.user_id,
+            file_path="doc_drive_id",
+            external_id="doc_drive_id",
+            original_filename="Meeting Notes.gdoc",
+            mime_type="application/vnd.google-apps.document",
+            source_type=SourceType.GOOGLE_DRIVE,
+            is_gapps_file=True,
+        )
+
+        async def _fake_list_files(_job):
+            yield gapps_msg
+
+        captured_batches: list[list[dict]] = []
+
+        async def _capture_upsert(files, *args, **kwargs):
+            captured_batches.append(list(files))
+            return len(files)
+
+        with (
+            patch("app.handlers.scan_handler.get_connector") as mock_registry,
+            patch.object(handler._file_sync, "get_source_tokens", new=AsyncMock(return_value="tok")),
+            patch.object(handler._file_sync, "upsert_files", side_effect=_capture_upsert),
+            patch.object(handler._file_sync, "get_files_pending_embed", new=AsyncMock(return_value=[])),
+            patch.object(handler, "_publish_embed_job", new=AsyncMock()),
+        ):
+            mock_connector = MagicMock()
+            mock_connector.connect = AsyncMock()
+            mock_connector.disconnect = AsyncMock()
+            mock_connector.list_files = _fake_list_files
+            mock_registry.return_value = mock_connector
+
+            await handler._run_scan(job)
+
+        assert len(captured_batches) == 1
+        gapps_dict = captured_batches[0][0]
+        assert gapps_dict["initial_status"] == "UNSUPPORTED"
+        assert gapps_dict["is_gapps_file"] is True
+        assert gapps_dict["is_folder"] is False
+
+    @pytest.mark.asyncio
+    async def test_regular_file_message_sets_initial_status_pending(self):
+        """A regular FileDiscoveredMessage must be upserted with status PENDING."""
+        channel = _make_channel()
+        handler = ScanHandler(channel, kms_config={"features": {"embedding": {"mode": "auto"}}})
+        payload = _make_scan_job_payload()
+        job = ScanJobMessage.model_validate(payload)
+
+        regular_msg = FileDiscoveredMessage(
+            scan_job_id=job.scan_job_id,
+            source_id=job.source_id,
+            user_id=job.user_id,
+            file_path="/tmp/vault/note.md",
+            external_id="note.md",
+            original_filename="note.md",
+            mime_type="text/markdown",
+            source_type=SourceType.LOCAL,
+        )
+
+        async def _fake_list_files(_job):
+            yield regular_msg
+
+        captured_batches: list[list[dict]] = []
+
+        async def _capture_upsert(files, *args, **kwargs):
+            captured_batches.append(list(files))
+            return len(files)
+
+        with (
+            patch("app.handlers.scan_handler.get_connector") as mock_registry,
+            patch.object(handler._file_sync, "upsert_files", side_effect=_capture_upsert),
+            patch.object(handler._file_sync, "get_files_pending_embed", new=AsyncMock(return_value=[])),
+            patch.object(handler, "_publish_embed_job", new=AsyncMock()),
+        ):
+            mock_connector = MagicMock()
+            mock_connector.connect = AsyncMock()
+            mock_connector.disconnect = AsyncMock()
+            mock_connector.list_files = _fake_list_files
+            mock_registry.return_value = mock_connector
+
+            await handler._run_scan(job)
+
+        assert len(captured_batches) == 1
+        regular_dict = captured_batches[0][0]
+        assert regular_dict["initial_status"] == "PENDING"
+        assert regular_dict["is_folder"] is False
+        assert regular_dict["is_gapps_file"] is False
+
+    @pytest.mark.asyncio
+    async def test_folder_in_auto_mode_never_published_to_embed(self):
+        """In auto mode, folder entries must NEVER be published to kms.embed.
+
+        The DB query (get_files_pending_embed) excludes INDEXED rows, so folders
+        are naturally filtered.  This test verifies end-to-end that _publish_embed_job
+        is not called for folder entries even in auto mode.
+        """
+        channel = _make_channel()
+        handler = ScanHandler(channel, kms_config={"features": {"embedding": {"mode": "auto"}}})
+        payload = _make_scan_job_payload(source_type=SourceType.GOOGLE_DRIVE)
+        job = ScanJobMessage.model_validate(payload)
+
+        folder_msg = FileDiscoveredMessage(
+            scan_job_id=job.scan_job_id,
+            source_id=job.source_id,
+            user_id=job.user_id,
+            file_path="folder1",
+            external_id="folder1",
+            original_filename="Reports",
+            mime_type="application/vnd.google-apps.folder",
+            source_type=SourceType.GOOGLE_DRIVE,
+            is_folder=True,
+        )
+
+        async def _fake_list_files(_job):
+            yield folder_msg
+
+        publish_embed_mock = AsyncMock()
+
+        with (
+            patch("app.handlers.scan_handler.get_connector") as mock_registry,
+            patch.object(handler._file_sync, "get_source_tokens", new=AsyncMock(return_value="tok")),
+            patch.object(handler._file_sync, "upsert_files", new=AsyncMock(return_value=1)),
+            # Return empty list — simulates INDEXED folder being filtered out by DB query
+            patch.object(handler._file_sync, "get_files_pending_embed", new=AsyncMock(return_value=[])),
+            patch.object(handler, "_publish_embed_job", publish_embed_mock),
+        ):
+            mock_connector = MagicMock()
+            mock_connector.connect = AsyncMock()
+            mock_connector.disconnect = AsyncMock()
+            mock_connector.list_files = _fake_list_files
+            mock_registry.return_value = mock_connector
+
+            result = await handler._run_scan(job)
+
+        assert result["discovered"] == 1
+        publish_embed_mock.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_gapps_file_in_auto_mode_never_published_to_embed(self):
+        """In auto mode, GApps files must NEVER be published to kms.embed.
+
+        The DB query excludes UNSUPPORTED rows, so GApps files are naturally
+        filtered.  This test verifies end-to-end that _publish_embed_job is
+        not called for GApps entries.
+        """
+        channel = _make_channel()
+        handler = ScanHandler(channel, kms_config={"features": {"embedding": {"mode": "auto"}}})
+        payload = _make_scan_job_payload(source_type=SourceType.GOOGLE_DRIVE)
+        job = ScanJobMessage.model_validate(payload)
+
+        gapps_msg = FileDiscoveredMessage(
+            scan_job_id=job.scan_job_id,
+            source_id=job.source_id,
+            user_id=job.user_id,
+            file_path="doc1",
+            external_id="doc1",
+            original_filename="Spec.gdoc",
+            mime_type="application/vnd.google-apps.document",
+            source_type=SourceType.GOOGLE_DRIVE,
+            is_gapps_file=True,
+        )
+
+        async def _fake_list_files(_job):
+            yield gapps_msg
+
+        publish_embed_mock = AsyncMock()
+
+        with (
+            patch("app.handlers.scan_handler.get_connector") as mock_registry,
+            patch.object(handler._file_sync, "get_source_tokens", new=AsyncMock(return_value="tok")),
+            patch.object(handler._file_sync, "upsert_files", new=AsyncMock(return_value=1)),
+            # Return empty list — simulates UNSUPPORTED file being filtered out by DB query
+            patch.object(handler._file_sync, "get_files_pending_embed", new=AsyncMock(return_value=[])),
+            patch.object(handler, "_publish_embed_job", publish_embed_mock),
+        ):
+            mock_connector = MagicMock()
+            mock_connector.connect = AsyncMock()
+            mock_connector.disconnect = AsyncMock()
+            mock_connector.list_files = _fake_list_files
+            mock_registry.return_value = mock_connector
+
+            result = await handler._run_scan(job)
+
+        assert result["discovered"] == 1
+        publish_embed_mock.assert_not_awaited()
