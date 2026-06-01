@@ -26,6 +26,7 @@ import { FileCard } from './FileCard';
 import { FilesTable } from './FilesTable';
 import { BulkActionToolbar } from './BulkActionToolbar';
 import { BulkDeleteConfirmModal } from './BulkDeleteConfirmModal';
+import { EmbedModeIndicator } from './EmbedModeIndicator';
 
 // ---------------------------------------------------------------------------
 // Loading skeleton
@@ -305,30 +306,35 @@ export function FilesBrowserPage() {
           </p>
         </div>
 
-        {/* View toggle */}
-        <div className="flex items-center gap-1 rounded-lg border border-white/10 p-1 bg-white/5">
-          <button
-            onClick={() => setView('grid')}
-            aria-label="Grid view"
-            aria-pressed={view === 'grid'}
-            className={[
-              'rounded-md p-1.5 transition-colors',
-              view === 'grid' ? 'bg-[#a78bfa]/20 text-[#a78bfa]' : 'text-slate-500 hover:text-slate-300',
-            ].join(' ')}
-          >
-            <LayoutGrid className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button
-            onClick={() => setView('table')}
-            aria-label="Table view"
-            aria-pressed={view === 'table'}
-            className={[
-              'rounded-md p-1.5 transition-colors',
-              view === 'table' ? 'bg-[#a78bfa]/20 text-[#a78bfa]' : 'text-slate-500 hover:text-slate-300',
-            ].join(' ')}
-          >
-            <List className="h-4 w-4" aria-hidden="true" />
-          </button>
+        <div className="flex items-center gap-3 flex-wrap">
+          {/* Embedding mode indicator — fetches its own data */}
+          <EmbedModeIndicator />
+
+          {/* View toggle */}
+          <div className="flex items-center gap-1 rounded-lg border border-white/10 p-1 bg-white/5">
+            <button
+              onClick={() => setView('grid')}
+              aria-label="Grid view"
+              aria-pressed={view === 'grid'}
+              className={[
+                'rounded-md p-1.5 transition-colors',
+                view === 'grid' ? 'bg-[#a78bfa]/20 text-[#a78bfa]' : 'text-slate-500 hover:text-slate-300',
+              ].join(' ')}
+            >
+              <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              onClick={() => setView('table')}
+              aria-label="Table view"
+              aria-pressed={view === 'table'}
+              className={[
+                'rounded-md p-1.5 transition-colors',
+                view === 'table' ? 'bg-[#a78bfa]/20 text-[#a78bfa]' : 'text-slate-500 hover:text-slate-300',
+              ].join(' ')}
+            >
+              <List className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
 

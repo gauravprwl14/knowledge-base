@@ -3,6 +3,11 @@
  *
  * Uses cursor-based pagination (cursor + limit) matching the backend contract.
  * All methods delegate to the shared apiClient (JWT auth + auto-refresh).
+ *
+ * Extended in M17 to support:
+ *   - Google Drive folder tree (FolderNode, getSourceTree)
+ *   - File stats with embedding mode indicator (FileStatsDto, getFileStats)
+ *   - Folder-aware bulk re-embed (folderExternalId param on bulkReEmbed)
  */
 
 import { apiClient } from './client';
@@ -46,6 +51,13 @@ export interface KmsFileTag {
 
 /**
  * A file in the knowledge base as returned by the API.
+ *
+ * New fields added for Google Drive support (M17):
+ *   - parentFolderId: the Drive folder that contains this file (null for root)
+ *   - isFolder: true when this entry is a Drive folder node (not a scannable file)
+ *   - isGAppsFile: true for Google Workspace native formats (Docs, Sheets, Slides, Forms)
+ *     whose binary export is not yet supported; content will not be embedded
+ *   - webViewLink: direct URL to open the file in the Google Drive web UI
  */
 export interface KmsFile {
   id: string;
@@ -62,6 +74,92 @@ export interface KmsFile {
   indexedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** The externalId of the Drive folder this file lives in, or null for root items. */
+  parentFolderId?: string | null;
+  /** True when this entry represents a Google Drive folder rather than a file. */
+  isFolder?: boolean;
+  /**
+   * True for Google Workspace native files (application/vnd.google-apps.*) that
+   * cannot be downloaded directly (Docs, Sheets, Slides, etc.).
+   * These files are listed in the tree but cannot be embedded until export is implemented.
+   */
+  isGAppsFile?: boolean;
+  /** Direct URL to open this file in the Google Drive web interface. */
+  webViewLink?: string | null;
+}
+
+// ===========================================================================
+// Drive folder tree types (M17)
+// ===========================================================================
+
+/**
+ * A node in the Google Drive folder tree returned by GET /sources/:id/tree.
+ *
+ * The tree is recursive — each FolderNode may contain child FolderNodes in its
+ * `children` array.  Leaf nodes (non-folder files) have `children: []`.
+ */
+export interface FolderNode {
+  /** Database ID of the kms_file row (null for nodes not yet persisted). */
+  id: string;
+  /** The Google Drive file/folder ID (stable across renames). */
+  externalId: string;
+  /** Display name from Google Drive. */
+  name: string;
+  /** True when this node represents a folder. */
+  isFolder: boolean;
+  /**
+   * True for Google Workspace native files (Docs, Sheets, Slides, Forms).
+   * These cannot be downloaded/embedded until export support is added.
+   */
+  isGAppsFile: boolean;
+  /** Raw MIME type from Google Drive. */
+  mimeType: string;
+  /** URL to open the file in Google Drive web UI. */
+  webViewLink?: string;
+  /** externalId of the parent folder, or undefined for root items. */
+  parentFolderId?: string;
+  /** Direct children of this node (recursive). Empty array for leaf files. */
+  children: FolderNode[];
+  /**
+   * Total number of scannable (non-folder) files within this subtree.
+   * Used to display file counts on folder rows.
+   */
+  fileCount: number;
+  /** Embedding status of this file node (absent for folders). */
+  embeddingStatus?: EmbeddingStatus;
+}
+
+// ===========================================================================
+// File stats types (M17)
+// ===========================================================================
+
+/**
+ * Embedding mode configured in .kms/config.json.
+ *
+ * "auto"   — files are embedded immediately after scanning
+ * "manual" — files are listed as PENDING; the user must trigger embedding
+ */
+export type EmbeddingMode = 'auto' | 'manual';
+
+/**
+ * Aggregate file statistics returned by GET /files/stats.
+ *
+ * Used by EmbedModeIndicator and FileStats summary panel.
+ */
+export interface FileStatsDto {
+  /** Total count of non-deleted files. */
+  total: number;
+  /** Breakdown by FileStatus. */
+  byStatus: Partial<Record<FileStatus, number>>;
+  /** Count of entries where isFolder = true. */
+  totalFolders: number;
+  /** Count of Google Workspace native files that cannot be embedded. */
+  totalGAppsFiles: number;
+  /**
+   * Current embedding mode from the KMS feature-flag config.
+   * "auto" — embed immediately on scan; "manual" — user-triggered.
+   */
+  embeddingMode: EmbeddingMode;
 }
 
 // ===========================================================================
@@ -173,10 +271,20 @@ const _realFilesApi = {
   /**
    * POST /files/bulk-re-embed — resets file status to PENDING and re-queues
    * up to 100 files for embedding. Files not owned by the user are ignored.
-   * Returns `{ queued: N }` where N is the count of files actually queued.
+   *
+   * @param ids - Array of kms_file UUIDs to re-embed individually.
+   * @param folderExternalId - Optional Google Drive externalId of a folder;
+   *   when provided the backend resolves all files under that folder and
+   *   re-queues them, in addition to any explicit `ids`.
+   * @returns `{ queued: N }` where N is the count of files actually queued.
    */
-  bulkReEmbed: (ids: string[]): Promise<{ queued: number }> =>
-    apiClient.post<{ queued: number }>('/files/bulk-re-embed', { ids }),
+  bulkReEmbed: (ids: string[], folderExternalId?: string): Promise<{ queued: number }> =>
+    apiClient.post<{ queued: number }>('/files/bulk-re-embed', {
+      ids,
+      // Only include folderExternalId when it has a value — keeps the request
+      // body clean for the common case of individual-file re-embed.
+      ...(folderExternalId ? { folderExternalId } : {}),
+    }),
 
   /**
    * POST /files/:id/retry — re-queues a failed file for processing.
@@ -198,6 +306,31 @@ const _realFilesApi = {
    */
   getTranscription: (fileId: string): Promise<TranscriptionStatus | null> =>
     apiClient.get<TranscriptionStatus | null>(`/files/${fileId}/transcription`),
+
+  /**
+   * GET /sources/:sourceId/tree — returns the full Google Drive folder tree
+   * for the given source.
+   *
+   * The tree is pre-fetched by the backend after each scan run and cached in
+   * the kms_files table.  The root-level items are returned directly; each node
+   * has a `children` array for recursive rendering.
+   *
+   * @param sourceId - The kms_source UUID to fetch the tree for.
+   * @returns Array of root-level FolderNode objects (recursive).
+   */
+  getSourceTree: (sourceId: string): Promise<FolderNode[]> =>
+    apiClient.get<FolderNode[]>(`/sources/${sourceId}/tree`),
+
+  /**
+   * GET /files/stats — returns aggregate file statistics plus the current
+   * embedding mode from the KMS feature-flag config.
+   *
+   * Used by EmbedModeIndicator and the Files page summary header.
+   *
+   * @returns FileStatsDto with total counts and embeddingMode.
+   */
+  getFileStats: (): Promise<FileStatsDto> =>
+    apiClient.get<FileStatsDto>('/files/stats'),
 };
 
 // ===========================================================================

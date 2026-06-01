@@ -1,12 +1,17 @@
 'use client';
 
 import * as React from 'react';
-import { FolderOpen, HardDrive, Loader2, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, FolderOpen, HardDrive, Loader2, RefreshCw } from 'lucide-react';
 import { kmsSourcesApi, type KmsSource, type SourceStatus, type SourceType } from '@/lib/api/sources';
+import { filesApi } from '@/lib/api/files';
+import type { FileStatsDto } from '@/lib/api/files';
 import { ApiError } from '@/lib/api/client';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DisconnectConfirmModal } from '@/components/features/sources/DisconnectConfirmModal';
 import { FolderPickerModal } from '@/components/features/sources/FolderPickerModal';
+import { EmbedModeIndicator } from '@/components/features/files/EmbedModeIndicator';
+import { DriveFileTree } from '@/components/features/drive/DriveFileTree';
+import { BulkEmbedButton } from '@/components/features/files/BulkEmbedButton';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -162,6 +167,160 @@ function LoadingSkeleton() {
 }
 
 // ---------------------------------------------------------------------------
+// FileStatsSummary — compact embedded/pending/total counts
+// ---------------------------------------------------------------------------
+
+/**
+ * FileStatsSummary — displays a row of aggregate file counts fetched from
+ * GET /files/stats.  Used at the top of the Sources page as a quick health
+ * overview.
+ *
+ * Renders nothing while loading and silently hides on error (non-critical).
+ */
+function FileStatsSummary() {
+  const [stats, setStats] = React.useState<FileStatsDto | null>(null);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    filesApi
+      .getFileStats()
+      .then((data) => { if (!cancelled) setStats(data); })
+      .catch(() => { /* silently ignore — non-critical */ });
+    return () => { cancelled = true; };
+  }, []);
+
+  if (!stats) return null;
+
+  const embedded = stats.byStatus?.INDEXED ?? 0;
+  const pending = (stats.byStatus?.PENDING ?? 0) + (stats.byStatus?.PROCESSING ?? 0);
+  const failed = stats.byStatus?.ERROR ?? 0;
+
+  const chips: Array<{ label: string; value: number; colorClass: string }> = [
+    { label: 'Total', value: stats.total, colorClass: 'text-slate-300' },
+    { label: 'Embedded', value: embedded, colorClass: 'text-emerald-400' },
+    { label: 'Pending', value: pending, colorClass: 'text-slate-400' },
+    { label: 'Failed', value: failed, colorClass: 'text-red-400' },
+  ];
+
+  return (
+    <div
+      className="flex flex-wrap items-center gap-4 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3"
+      data-testid="file-stats-summary"
+      aria-label="File statistics"
+    >
+      {chips.map(({ label, value, colorClass }) => (
+        <div key={label} className="flex flex-col items-center gap-0.5">
+          <span className={`text-lg font-bold tabular-nums ${colorClass}`}>
+            {value.toLocaleString()}
+          </span>
+          <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+            {label}
+          </span>
+        </div>
+      ))}
+      {stats.totalGAppsFiles > 0 && (
+        <div className="flex flex-col items-center gap-0.5">
+          <span className="text-lg font-bold tabular-nums text-amber-400">
+            {stats.totalGAppsFiles.toLocaleString()}
+          </span>
+          <span className="text-[10px] font-medium uppercase tracking-wide text-slate-500">
+            GApps
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// DriveTreePanel — collapsible folder-tree + bulk embed panel for a GDrive source
+// ---------------------------------------------------------------------------
+
+interface DriveTreePanelProps {
+  source: KmsSource;
+}
+
+/**
+ * DriveTreePanel — shown below a Google Drive SourceCard when the user wants
+ * to browse the tree and select files/folders for manual embedding.
+ *
+ * The panel is collapsible (expanded by default) and manages the selection
+ * state that feeds the BulkEmbedButton.
+ */
+function DriveTreePanel({ source }: DriveTreePanelProps) {
+  const [isOpen, setIsOpen] = React.useState(true);
+  const [selectedFileIds, setSelectedFileIds] = React.useState<string[]>([]);
+  const [selectedFolderExtIds, setSelectedFolderExtIds] = React.useState<string[]>([]);
+  // Increment this to force the DriveFileTree to remount (clear selection) after embed
+  const [treeKey, setTreeKey] = React.useState(0);
+
+  function handleSelectionChange(fileIds: string[], folderExtIds: string[]) {
+    setSelectedFileIds(fileIds);
+    setSelectedFolderExtIds(folderExtIds);
+  }
+
+  function handleEmbedComplete() {
+    // Reset selection and remount tree to reflect updated embed statuses
+    setSelectedFileIds([]);
+    setSelectedFolderExtIds([]);
+    setTreeKey((k) => k + 1);
+  }
+
+  return (
+    <div
+      className="rounded-xl border border-white/10 bg-white/[0.02] overflow-hidden"
+      data-testid={`drive-tree-panel-${source.id}`}
+    >
+      {/* Collapsible header */}
+      <button
+        type="button"
+        onClick={() => setIsOpen((v) => !v)}
+        aria-expanded={isOpen}
+        aria-controls={`drive-tree-body-${source.id}`}
+        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-slate-200 hover:bg-white/[0.03] transition-colors"
+      >
+        <span className="flex items-center gap-2">
+          <HardDrive className="h-4 w-4 shrink-0 text-blue-400" aria-hidden="true" />
+          Browse Drive — {source.displayName ?? source.id}
+        </span>
+        {isOpen ? (
+          <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+        ) : (
+          <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+        )}
+      </button>
+
+      {/* Body */}
+      {isOpen && (
+        <div
+          id={`drive-tree-body-${source.id}`}
+          className="border-t border-white/10 px-4 pb-4 pt-3"
+        >
+          {/* Bulk embed action row */}
+          <div className="mb-3 flex items-center justify-between gap-4 flex-wrap">
+            <p className="text-xs text-slate-400">
+              Select files or folders then click Embed to queue them for indexing.
+            </p>
+            <BulkEmbedButton
+              selectedFileIds={selectedFileIds}
+              selectedFolderExternalIds={selectedFolderExtIds}
+              onEmbedComplete={handleEmbedComplete}
+            />
+          </div>
+
+          {/* Folder tree */}
+          <DriveFileTree
+            key={treeKey}
+            sourceId={source.id}
+            onSelectionChange={handleSelectionChange}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
 
@@ -298,6 +457,8 @@ export default function SourcesPage() {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          {/* Embed mode badge — fetches its own data, non-blocking */}
+          <EmbedModeIndicator />
           <button
             onClick={handleConnectGoogleDrive}
             disabled={isConnecting}
@@ -315,6 +476,9 @@ export default function SourcesPage() {
           </button>
         </div>
       </div>
+
+      {/* File stats summary row */}
+      <FileStatsSummary />
 
       {/* Error banner */}
       {error && (
@@ -347,17 +511,37 @@ export default function SourcesPage() {
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {sources.map((source) => (
-            <SourceCard
-              key={source.id}
-              source={source}
-              onDisconnect={setDisconnectTarget}
-              onConfigureFolders={setFolderTarget}
-              onScan={handleScan}
-              isScanning={scanningId === source.id}
-            />
-          ))}
+        <div className="flex flex-col gap-6">
+          {/* Source cards grid */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {sources.map((source) => (
+              <SourceCard
+                key={source.id}
+                source={source}
+                onDisconnect={setDisconnectTarget}
+                onConfigureFolders={setFolderTarget}
+                onScan={handleScan}
+                isScanning={scanningId === source.id}
+              />
+            ))}
+          </div>
+
+          {/*
+           * Drive tree panels — rendered below the grid, one per Google Drive
+           * source that has been successfully connected and is not disconnected.
+           * Only shown when at least one eligible GDrive source exists so the
+           * section doesn't appear for Local/Obsidian-only setups.
+           */}
+          {sources
+            .filter(
+              (s) =>
+                s.type === 'GOOGLE_DRIVE' &&
+                s.status !== 'DISCONNECTED' &&
+                s.status !== 'PENDING',
+            )
+            .map((source) => (
+              <DriveTreePanel key={`tree-${source.id}`} source={source} />
+            ))}
         </div>
       )}
 

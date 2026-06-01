@@ -13,6 +13,8 @@ import { MOCK_TAGS } from '../data/tags.data';
 import type {
   KmsFile,
   KmsTag,
+  FolderNode,
+  FileStatsDto,
   ListFilesParams,
   ListFilesResponse,
   TranscriptionStatus,
@@ -99,11 +101,21 @@ export const mockFilesApi = {
     return { deleted: before - _files.length };
   },
 
-  async bulkReEmbed(ids: string[]): Promise<{ queued: number }> {
+  async bulkReEmbed(ids: string[], folderExternalId?: string): Promise<{ queued: number }> {
     await delay(300);
     let queued = 0;
+    // Resolve any folder-based selection: treat all files with a matching
+    // parentFolderId as part of the embed batch (mirrors backend behaviour).
+    const resolvedIds = new Set(ids);
+    if (folderExternalId) {
+      for (const f of _files) {
+        if (f.parentFolderId === folderExternalId && !f.isFolder) {
+          resolvedIds.add(f.id);
+        }
+      }
+    }
     _files = _files.map((f) => {
-      if (ids.includes(f.id)) {
+      if (resolvedIds.has(f.id)) {
         queued++;
         return { ...f, status: 'PENDING' as const, embeddingStatus: 'pending' as const };
       }
@@ -146,6 +158,100 @@ export const mockFilesApi = {
       errorMsg: null,
       modelUsed: 'whisper-large-v3',
       createdAt: file.createdAt,
+    };
+  },
+
+  /**
+   * Mock GET /sources/:sourceId/tree — returns a minimal static Drive folder tree.
+   * In real usage the backend builds this from the kms_files table after scanning.
+   */
+  async getSourceTree(sourceId: string): Promise<FolderNode[]> {
+    await delay(300);
+    // Return a small illustrative tree so the DriveFileTree component renders
+    // something useful in mock mode.
+    const rootFolder: FolderNode = {
+      id: `mock-folder-root-${sourceId}`,
+      externalId: 'mock-root-ext',
+      name: 'My Drive',
+      isFolder: true,
+      isGAppsFile: false,
+      mimeType: 'application/vnd.google-apps.folder',
+      webViewLink: 'https://drive.google.com',
+      children: [
+        {
+          id: `mock-folder-docs-${sourceId}`,
+          externalId: 'mock-docs-ext',
+          name: 'Documents',
+          isFolder: true,
+          isGAppsFile: false,
+          mimeType: 'application/vnd.google-apps.folder',
+          webViewLink: 'https://drive.google.com',
+          parentFolderId: 'mock-root-ext',
+          fileCount: 2,
+          children: [
+            {
+              id: `mock-file-doc1-${sourceId}`,
+              externalId: 'mock-doc1-ext',
+              name: 'Project Brief.gdoc',
+              isFolder: false,
+              isGAppsFile: true,
+              mimeType: 'application/vnd.google-apps.document',
+              webViewLink: 'https://docs.google.com',
+              parentFolderId: 'mock-docs-ext',
+              fileCount: 0,
+              embeddingStatus: 'pending',
+              children: [],
+            },
+            {
+              id: `mock-file-pdf1-${sourceId}`,
+              externalId: 'mock-pdf1-ext',
+              name: 'Report.pdf',
+              isFolder: false,
+              isGAppsFile: false,
+              mimeType: 'application/pdf',
+              webViewLink: 'https://drive.google.com/file/mock-pdf1',
+              parentFolderId: 'mock-docs-ext',
+              fileCount: 0,
+              embeddingStatus: 'embedded',
+              children: [],
+            },
+          ],
+        },
+        {
+          id: `mock-file-standalone-${sourceId}`,
+          externalId: 'mock-standalone-ext',
+          name: 'README.md',
+          isFolder: false,
+          isGAppsFile: false,
+          mimeType: 'text/markdown',
+          webViewLink: 'https://drive.google.com/file/mock-readme',
+          parentFolderId: 'mock-root-ext',
+          fileCount: 0,
+          embeddingStatus: 'pending',
+          children: [],
+        },
+      ],
+      fileCount: 3,
+    };
+    return [rootFolder];
+  },
+
+  /**
+   * Mock GET /files/stats — returns aggregate counts based on in-memory state.
+   */
+  async getFileStats(): Promise<FileStatsDto> {
+    await delay(200);
+    const byStatus: Partial<Record<string, number>> = {};
+    for (const f of _files) {
+      byStatus[f.status] = (byStatus[f.status] ?? 0) + 1;
+    }
+    return {
+      total: _files.length,
+      byStatus: byStatus as FileStatsDto['byStatus'],
+      totalFolders: _files.filter((f) => f.isFolder).length,
+      totalGAppsFiles: _files.filter((f) => f.isGAppsFile).length,
+      // Default to 'auto' mode in mock so the indicator shows green
+      embeddingMode: 'auto',
     };
   },
 };

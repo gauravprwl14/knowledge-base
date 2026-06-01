@@ -6,9 +6,10 @@
  */
 
 import * as React from 'react';
-import { MoreVertical, Trash2, RefreshCw } from 'lucide-react';
+import { AlertCircle, ExternalLink, MoreVertical, Trash2, RefreshCw } from 'lucide-react';
 import { FileTypeIcon, getFileTypeInfo } from '@/components/features/drive/FileTypeIcon';
-import type { KmsFile, FileStatus } from '@/lib/api/files';
+import type { KmsFile, FileStatus, EmbeddingStatus } from '@/lib/api/files';
+import { EmbeddingStatusBadge } from './EmbeddingStatusBadge';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -240,16 +241,53 @@ export function FileCard({ file, selected, onSelect, onDelete, onReindex }: File
         </div>
       </div>
 
-      {/* Meta row */}
+      {/* Meta row — embedding status badge + size */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <StatusBadge status={file.status} />
+        {/*
+         * Prefer the derived embeddingStatus (INDEXED/PENDING/ERROR/UNSUPPORTED)
+         * over the raw FileStatus for clearer user-facing labels.
+         * Fall back to StatusBadge when embeddingStatus is absent (older API responses).
+         */}
+        {file.embeddingStatus ? (
+          <EmbeddingStatusBadge status={file.embeddingStatus as EmbeddingStatus} />
+        ) : (
+          <StatusBadge status={file.status} />
+        )}
         <span className="text-xs text-slate-500">{formatBytes(file.sizeBytes)}</span>
       </div>
 
-      {/* Indexed date */}
-      <p className="text-xs text-slate-600">
-        Indexed: {formatDate(file.indexedAt)}
-      </p>
+      {/* GApps notice — shown only for Google Workspace native files */}
+      {file.isGAppsFile && !file.isFolder && (
+        <div
+          className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 px-2 py-1"
+          title="Google Workspace files cannot be previewed or embedded until export support is added"
+          aria-label="Content not available for preview"
+        >
+          <AlertCircle className="h-3 w-3 shrink-0 text-amber-400" aria-hidden="true" />
+          <span className="text-[10px] text-amber-400">Content not available for preview</span>
+        </div>
+      )}
+
+      {/* Indexed date + optional Drive link */}
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-slate-600">
+          Indexed: {formatDate(file.indexedAt)}
+        </p>
+        {file.webViewLink && (
+          <a
+            href={file.webViewLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open ${file.name} in Google Drive`}
+            title="Open in Google Drive"
+            className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-blue-400 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            Drive
+          </a>
+        )}
+      </div>
 
       {/* Tags */}
       {(file.tags?.length ?? 0) > 0 && (
