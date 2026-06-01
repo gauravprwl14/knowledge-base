@@ -34,21 +34,23 @@ services:
     networks:
       - backend
 
-  redis:
-    image: redis:7.4-alpine
-    restart: unless-stopped
-    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    networks:
-      - backend
+  # redis service removed — using shared devops-redis on devops-net.
+  # Start it first: cd ../devops && make up STACK=backend
+  # redis:
+  #   image: redis:7.4-alpine
+  #   restart: unless-stopped
+  #   command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+  #   ports:
+  #     - "6379:6379"
+  #   volumes:
+  #     - redis_data:/data
+  #   healthcheck:
+  #     test: ["CMD", "redis-cli", "ping"]
+  #     interval: 5s
+  #     timeout: 3s
+  #     retries: 10
+  #   networks:
+  #     - backend
 
   rabbitmq:
     image: rabbitmq:4.1-management-alpine
@@ -243,16 +245,16 @@ services:
       target: development
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "8090:8000"   # dev port — prod kms-api holds 8000 on this machine
     environment:
       NODE_ENV: development
       APP_NAME: kms-api
       APP_PORT: 8000
       DATABASE_URL: postgresql://${POSTGRES_USER:-kms}:${POSTGRES_PASSWORD:-kms}@postgres:5432/${POSTGRES_DB:-kms}
-      # Redis — schema expects REDIS_HOST + REDIS_PORT (not REDIS_URL)
-      REDIS_HOST: redis
+      # Redis — shared devops-redis on devops-net (started via devops/make up STACK=backend)
+      REDIS_HOST: devops-redis
       REDIS_PORT: 6379
-      REDIS_PASSWORD: ""
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-kms-dev-redis-pass}
       REDIS_DB: 0
       # RabbitMQ — schema expects QUEUE_HOST etc. (not RABBITMQ_URL)
       QUEUE_HOST: rabbitmq
@@ -293,13 +295,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
       rabbitmq:
         condition: service_healthy
     networks:
       - backend
       - observability
+      - devops-net
 
   search-api:
     build:
@@ -338,10 +339,10 @@ services:
       target: development
     restart: unless-stopped
     ports:
-      - "8002:8002"
+      - "8091:8002"   # dev port — prod rag-service holds 8002 on this machine
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-kms}:${POSTGRES_PASSWORD:-kms}@postgres:5432/${POSTGRES_DB:-kms}
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:-kms-dev-redis-pass}@devops-redis:6379
       SEARCH_API_URL: http://search-api:8001/api/v1
       LLM_ENABLED: ${LLM_ENABLED:-false}
       LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
@@ -358,14 +359,13 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      redis:
-        condition: service_healthy
       ollama:
         condition: service_healthy
         required: false  # rag-service starts even when Ollama is unavailable
     networks:
       - backend
       - observability
+      - devops-net
 
   # ─── WORKERS ─────────────────────────────────────────────────────────────
 
@@ -383,7 +383,7 @@ services:
       KMS_API_URL: http://kms-api:8000
       VAULT_PATH: /vault
       API_KEY_ENCRYPTION_SECRET: ${API_KEY_ENCRYPTION_SECRET:-dev-secret-32-bytes-exactly!!!!!!}
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://:${REDIS_PASSWORD:-kms-dev-redis-pass}@devops-redis:6379/0
       OTEL_ENABLED: "true"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
       OTEL_SERVICE_NAME: scan-worker
@@ -399,6 +399,7 @@ services:
     networks:
       - backend
       - observability
+      - devops-net
 
   embed-worker:
     build:
@@ -411,7 +412,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-kms}:${POSTGRES_PASSWORD:-kms}@postgres:5432/${POSTGRES_DB:-kms}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:-kms-dev-redis-pass}@devops-redis:6379
       QDRANT_URL: http://qdrant:6333
       VOICE_QUEUE: kms.voice
       EMBEDDING_ENABLED: ${EMBEDDING_ENABLED:-true}
@@ -436,6 +437,7 @@ services:
     networks:
       - backend
       - observability
+      - devops-net
     # Resource limits prevent BGE-M3 BLAS from pegging all CPU cores.
     # Raise cpus if the server has dedicated headroom for embedding.
     deploy:
@@ -498,7 +500,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-kms}:${POSTGRES_PASSWORD:-kms}@postgres:5432/${POSTGRES_DB:-kms}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD:-kms-dev-redis-pass}@devops-redis:6379
       OTEL_ENABLED: "true"
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
       OTEL_SERVICE_NAME: dedup-worker
@@ -510,11 +512,10 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-      redis:
-        condition: service_healthy
     networks:
       - backend
       - observability
+      - devops-net
 
   graph-worker:
     build:
@@ -558,11 +559,12 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-kms}:${POSTGRES_PASSWORD:-kms}@postgres:5432/${POSTGRES_DB:-kms}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
-      REDIS_URL: redis://redis:6379/0
+      REDIS_URL: redis://:${REDIS_PASSWORD:-kms-dev-redis-pass}@devops-redis:6379/0
       # Anthropic API key — required for all generation steps
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
-      # Firecrawl API key — optional; falls back to requests+BS4 with SSRF guard if absent
-      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
+      # Firecrawl — runs in devops stack on devops-net; reachable via container name
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-fc-local-dev-key-change-this}
+      FIRECRAWL_API_URL: http://devops-firecrawl-api:3002
       # voice-app HTTP base URL for raw video transcription
       VOICE_APP_URL: http://voice-app:8003
       # RabbitMQ queue names
@@ -586,11 +588,10 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-      redis:
-        condition: service_healthy
     networks:
       - backend
       - observability
+      - devops-net
 
   url-agent:
     build:
@@ -616,110 +617,10 @@ services:
     profiles:
       - workflows
 
-  # ── Firecrawl self-hosted ─────────────────────────────────────────────────────
-  # Web scraping + JS rendering for URL content ingestion.
-  # content-worker routes to this service when FIRECRAWL_API_KEY is set.
-  # Docs: https://github.com/firecrawl/firecrawl/blob/main/SELF_HOST.md
-
-  firecrawl-playwright:
-    image: ghcr.io/mendableai/firecrawl:playwright
-    container_name: kms-firecrawl-playwright
-    restart: unless-stopped
-    environment:
-      - PORT=3000
-    networks:
-      - backend
-    deploy:
-      resources:
-        limits:
-          cpus: '2'
-          memory: 2G
-
-  firecrawl-api:
-    image: ghcr.io/mendableai/firecrawl:latest
-    container_name: kms-firecrawl-api
-    restart: unless-stopped
-    command: ["node", "dist/src/index.js"]
-    environment:
-      - PORT=3002
-      - REDIS_URL=redis://redis:6379
-      - REDIS_RATE_LIMIT_URL=redis://redis:6379
-      - PLAYWRIGHT_MICROSERVICE_URL=http://kms-firecrawl-playwright:3000/scrape
-      - USE_DB_AUTHENTICATION=false
-      - FIRECRAWL_API_KEY=${FIRECRAWL_API_KEY:-fc-local-key}
-      - HOST=0.0.0.0
-      - LOGGING_LEVEL=${FIRECRAWL_LOG_LEVEL:-info}
-    ports:
-      - "${FIRECRAWL_PORT:-3002}:3002"
-    networks:
-      - backend
-    depends_on:
-      redis:
-        condition: service_healthy
-      firecrawl-playwright:
-        condition: service_started
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:3002/v1/health || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-
-  firecrawl-worker:
-    image: ghcr.io/mendableai/firecrawl:latest
-    container_name: kms-firecrawl-worker
-    restart: unless-stopped
-    command: ["node", "dist/src/services/queue-worker/index.js"]
-    environment:
-      - REDIS_URL=redis://redis:6379
-      - REDIS_RATE_LIMIT_URL=redis://redis:6379
-      - PLAYWRIGHT_MICROSERVICE_URL=http://kms-firecrawl-playwright:3000/scrape
-      - USE_DB_AUTHENTICATION=false
-      - FIRECRAWL_API_KEY=${FIRECRAWL_API_KEY:-fc-local-key}
-      - LOGGING_LEVEL=${FIRECRAWL_LOG_LEVEL:-info}
-    networks:
-      - backend
-    depends_on:
-      redis:
-        condition: service_healthy
-      firecrawl-playwright:
-        condition: service_started
-
-  content-worker:
-    build:
-      context: ./services/content-worker
-      dockerfile: Dockerfile
-      target: development
-    container_name: kms-content-worker
-    restart: unless-stopped
-    ports:
-      - "8005:8005"
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-kms}:${POSTGRES_PASSWORD:-kms}@postgres:5432/${POSTGRES_DB:-kms}
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
-      REDIS_URL: redis://redis:6379/0
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      FIRECRAWL_API_URL: http://firecrawl-api:3002
-      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-fc-local-key}
-      VOICE_APP_URL: http://voice-app:8003
-      OTEL_ENABLED: "true"
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
-      OTEL_SERVICE_NAME: content-worker
-      PYTHONUNBUFFERED: "1"
-    volumes:
-      - ./services/content-worker/app:/app/app:ro
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      firecrawl-api:
-        condition: service_started
-    networks:
-      - backend
-      - observability
+  # ── Firecrawl ─────────────────────────────────────────────────────────────────
+  # Firecrawl runs in the devops stack (devops-net), NOT here.
+  # Start it with:  cd ../devops && make up STACK=firecrawl
+  # content-worker reaches it via devops-net as: http://devops-firecrawl-api:3002
 
   # ─── FRONTEND ────────────────────────────────────────────────────────────
 
@@ -733,9 +634,9 @@ services:
       - "3001:3000"   # frontend → http://localhost:3001 (3000 is Grafana)
     environment:
       NODE_ENV: development
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_API_URL: http://localhost:8090    # dev port (prod holds 8000)
       NEXT_PUBLIC_SEARCH_API_URL: http://localhost:8001
-      NEXT_PUBLIC_RAG_API_URL: http://localhost:8002
+      NEXT_PUBLIC_RAG_API_URL: http://localhost:8091   # dev port (prod holds 8002)
       KMS_API_URL: http://kms-api:8000
       SEARCH_API_URL: http://search-api:8001
       RAG_API_URL: http://rag-service:8002
@@ -759,12 +660,16 @@ networks:
     driver: bridge
   observability:
     driver: bridge
+  devops-net:
+    external: true
+    name: devops-net   # shared infrastructure network — Redis lives here
 
 # ─── VOLUMES ───────────────────────────────────────────────────────────────
 
 volumes:
   postgres_data:
-  redis_data:
+  # redis_data removed — Redis now lives in the devops stack (devops-net, devops-redis)
+  # firecrawl_postgres_data removed — Firecrawl now lives in the devops stack
   rabbitmq_data:
   qdrant_data:
   neo4j_data:

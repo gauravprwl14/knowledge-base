@@ -49,7 +49,9 @@
       "openaiModel": "text-embedding-3-small",
       "dimensions": 1024,
       "chunkSize": 512,
-      "chunkOverlap": 64
+      "chunkOverlap": 64,
+      "mode": "auto",
+      "comment_mode": "auto = embed immediately on scan; manual = files synced but embedding only on explicit user request via bulk-embed endpoint"
     },
     "semanticSearch": {
       "enabled": true,
